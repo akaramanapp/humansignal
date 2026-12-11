@@ -1,9 +1,10 @@
 /** §6.4 `GET /v1/config` varsayılanı. `app_config` satırı yoksa bu döner. */
 export const DEFAULT_APP_CONFIG: Record<string, unknown> = {
   config_version: 1,
-  chunk_seconds: 5,
+  chunk_seconds: 10,
   max_chunk_bytes: 5242880,
   sensors: {
+    dm: { enabled: true, rate_hz: 50 },
     acc: { enabled: true, rate_hz: 100 },
     acc_u: { enabled: true, rate_hz: 100 },
     gyr: { enabled: true, rate_hz: 100 },

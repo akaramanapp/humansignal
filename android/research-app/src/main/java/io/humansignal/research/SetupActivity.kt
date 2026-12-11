@@ -47,10 +47,10 @@ class SetupActivity : AppCompatActivity() {
         val handed = radios(R.id.setup_handedness, "setup_handedness",
             listOf("Sağ" to Handedness.RIGHT, "Sol" to Handedness.LEFT, "İkisi" to Handedness.BOTH))
         val age = spinner(R.id.setup_age_range, "setup_age_range",
-            listOf("18–24" to AgeRange.A18_24, "25–34" to AgeRange.A25_34, "35–44" to AgeRange.A35_44, "45–54" to AgeRange.A45_54,
-                "55–64" to AgeRange.A55_64, "65+" to AgeRange.A65_PLUS))
+            listOf<Pair<String, AgeRange?>>("Seçiniz" to null, "18–24" to AgeRange.A18_24, "25–34" to AgeRange.A25_34,
+                "35–44" to AgeRange.A35_44, "45–54" to AgeRange.A45_54, "55–64" to AgeRange.A55_64, "65+" to AgeRange.A65_PLUS))
         val gender = spinner(R.id.setup_gender, "setup_gender",
-            listOf<Pair<String, String?>>("Belirtmek istemiyorum" to null, "Kadın" to "female", "Erkek" to "male", "Diğer" to "other"))
+            listOf<Pair<String, String?>>("Belirtmek istemiyorum" to null, "Kadın" to "female", "Erkek" to "male"))
         firstBox.apply {
             add(label("Katılımcı bilgisi (yalnızca ilk oturum)"))
             add(label("El tercihi", 13f)); add(handed)
@@ -98,13 +98,14 @@ class SetupActivity : AppCompatActivity() {
     }
 
     private fun start(
-        kind: Label.Kind?, tool: BotTool, host: BotHost, code: String, handed: Handedness?, age: AgeRange, gender: String?,
+        kind: Label.Kind?, tool: BotTool, host: BotHost, code: String, handed: Handedness?, age: AgeRange?, gender: String?,
         placement: Placement?, posture: Posture?, hands: Hands?, firstSession: Boolean,
     ) {
         if (kind == null) return toast("Etiket seçin")
         val isHuman = kind == Label.Kind.HUMAN
         if (isHuman && !AppPrefs.CODE_RE.matches(code)) return toast("Katılımcı kodu P + 3 rakam olmalı (ör. P007)")
         if (isHuman && firstSession && handed == null) return toast("El tercihini seçin")
+        if (isHuman && firstSession && age == null) return toast("Yaş aralığını seçin")
         // Bot oturumlarında ortam alanları boş bırakılabilir → "other"/"na".
         if (isHuman && (placement == null || posture == null || hands == null)) return toast("Ortam bilgilerini doldurun")
 

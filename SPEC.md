@@ -47,7 +47,7 @@ Bu şartnamedeki birçok karar, BrainRun veri setiyle yapılan önceki deneyin s
 │          ├── TouchCollector    (Window.Callback sarmalayıcı)  │
 │          ├── KeyCollector      (SecureKeypadView, TextWatcher)│
 │          ├── DeviceCollector   (cihaz, bütünlük, batarya)     │
-│          ├── EventBus → ChunkWriter (5 sn, gzip NDJSON)       │
+│          ├── EventBus → ChunkWriter (10 sn, gzip NDJSON)       │
 │          ├── LocalStore (noBackupFilesDir, AES-GCM/Keystore)  │
 │          └── Uploader (WorkManager)                           │
 └───────────────────────────────┬───────────────────────────────┘
@@ -93,7 +93,7 @@ humansignal/
 | Terim | Anlamı |
 |---|---|
 | **Oturum (session)** | Bir katılımcının (ya da bir botun) tek seferde yaptığı, baştan sona kaydedilen kullanım. 5–15 dakika. |
-| **Parça (chunk)** | Bir oturumun ~5 saniyelik veri dosyası. Sıra numarası (`seq`) 0'dan başlar, boşluksuz artar. |
+| **Parça (chunk)** | Bir oturumun ~10 saniyelik veri dosyası. Sıra numarası (`seq`) 0'dan başlar, boşluksuz artar. |
 | **Akış (stream)** | Parça içindeki veri türü: `sensor`, `touch`, `key`, `text`, `marker`, `lifecycle`, `battery`. |
 | **Katılımcı kodu** | `P001` gibi takma ad. Gerçek isim sistemde **hiçbir yerde** tutulmaz. |
 | **install_id** | SDK'nın ilk açılışta ürettiği rastgele UUID. Cihazı tanımlar; donanım kimliği (IMEI, Android ID) **kullanılmaz**. |
@@ -235,12 +235,30 @@ Dinleyiciler **ayrı bir `HandlerThread`** üzerinde kaydedilir (`registerListen
 | `light` | `TYPE_LIGHT` | değişimde | lux |
 | `prox` | `TYPE_PROXIMITY` | değişimde | cm |
 | `press` | `TYPE_PRESSURE` | 10 Hz | hPa |
+| `dm` | *türetilmiş (bkz. aşağı)* | 50 Hz | acc_x, acc_y, acc_z, accG_x, accG_y, accG_z, rr_alpha, rr_beta, rr_gamma, rot_alpha, rot_beta, rot_gamma, interval_ms |
 
 - Hedef hızlar `/v1/config`'ten gelir; yukarıdakiler varsayılanlardır.
 - Cihazda olmayan sensör atlanır, oturum meta verisinde `sensors_missing` listesine yazılır.
 - `onAccuracyChanged` olayları da kaydedilir: `{"k":"sensor_acc","s":"mag","t":...,"a":2}`.
 - **Gerçekleşen hız** her sensör için saniyede bir hesaplanır ve `status` ile yayınlanır. Araştırma uygulaması bunu ekranda gösterir.
 - Yalnızca **oturum açıkken ve uygulama ön plandayken** dinleyiciler kayıtlıdır (pil).
+
+**`dm` (DeviceMotion, türetilmiş akış).** Web/Expo `DeviceMotion` API'siyle uyumlu, 13 sütunlu bileşik bir akış.
+Kendi `Sensor`'ı ve dinleyicisi **yoktur**: zaten kayıtlı `lin` (veya `lin` yoksa `acc`) olayına "biner" ve o anki
+`lin`/`acc`/`gyr`/`rot` son değerlerinden bir örnek üretir — aynı sensörler için ikinci bir dinleyici açılmaz.
+Sütun sırası:
+
+| # | Alan | Kaynak | Birim |
+|---|---|---|---|
+| 0–2 | `acceleration` x/y/z | `lin` (yerçekimi hariç) | m/s² |
+| 3–5 | `accelerationIncludingGravity` x/y/z | `acc` | m/s² |
+| 6–8 | `rotationRate` alpha/beta/gamma | `gyr` (z→alpha, x→beta, y→gamma) | °/s |
+| 9–11 | `rotation` alpha/beta/gamma | `rot` → `SensorManager.getRotationMatrixFromVector` + `getOrientation` | ° (alpha: 0–360, beta/gamma: ±180) |
+| 12 | `interval` | `1000 / hedef Hz` | ms |
+
+Temel akışlardan biri devre dışı/eksikse ilgili sütunlar `null` kalır. `lin` ve `acc` ikisi de yoksa `dm` üretilmez
+ve `sensors_missing` listesine eklenir. `/v1/config`'teki `sensors.dm` girdisi `dm`'yi ayrıca açıp kapatabilir ve
+hedef hızını değiştirebilir (varsayılan 50 Hz); diğer akışları etkilemez.
 
 ### 3.5 TouchCollector
 
@@ -355,7 +373,7 @@ Oturum başında bir **cihaz anlık görüntüsü** alınır ve `POST /v1/sessio
 **Dosya:** gzip ile sıkıştırılmış **NDJSON** (her satır bir JSON nesnesi). Seçilme nedenleri: bağımlılık gerektirmiyor, hata ayıklaması kolay, Python/pandas ile kolay okunuyor. Gzip ile boyut makul (dakikada ~0,5–1 MB).
 
 **Kurallar:**
-- Her parça ~**5 saniyelik** veri ya da en fazla **2 MB** (sıkıştırılmamış) içerir; hangisi önce dolarsa.
+- Her parça ~**10 saniyelik** veri ya da en fazla **2 MB** (sıkıştırılmamış) içerir; hangisi önce dolarsa.
 - İlk satır her zaman `header`:
 
 ```json
@@ -421,7 +439,7 @@ Oturum başında bir **cihaz anlık görüntüsü** alınır ve `POST /v1/sessio
 | CPU | Ortalama < %5 (tek çekirdek) |
 | Bellek | < 25 MB ek heap |
 | Ana thread | Dokunma gözleminde olay başına < 0,2 ms. Ağır iş ana thread'de yapılmaz. |
-| Disk yazma | 5 saniyede bir toplu yazma |
+| Disk yazma | 10 saniyede bir toplu yazma |
 | Pil | 10 dakikalık oturumda < %2 ek tüketim |
 
 Ölçüm Android Studio Profiler ile yapılır; sonuçlar `android/PERF.md` dosyasına yazılır.
@@ -457,7 +475,7 @@ Ayarlar (ilk açılış) → Rıza → Oturum Kurulumu → Görevler (sırayla) 
 3. **Oturum Kurulumu:**
    - **Etiket:** İnsan / Bot. Bot seçilirse araç listesi (§5) ve host (emülatör / gerçek cihaz).
    - **Katılımcı kodu:** İnsan için zorunlu (`P` + 3 rakam). Uygulama bir sonraki numarayı önerir.
-   - **Katılımcı bilgisi:** yalnızca ilk oturumda; el tercihi (sağ/sol/ikisi), yaş aralığı (18–24, 25–34, 35–44, 45–54, 55–64, 65+), cinsiyet (opsiyonel, "belirtmek istemiyorum" seçeneğiyle).
+   - **Katılımcı bilgisi:** yalnızca ilk oturumda; el tercihi (sağ/sol/ikisi), yaş aralığı (başlangıçta "Seçiniz"; insan oturumu başlamadan önce seçim zorunlu — 18–24, 25–34, 35–44, 45–54, 55–64, 65+), cinsiyet (opsiyonel; "Belirtmek istemiyorum" varsayılan, "Kadın", "Erkek").
    - **Ortam:** telefonun konumu (elde, masada, tutucuda, kucakta), duruş (oturuyor, ayakta, yürüyor, uzanıyor), el kullanımı (tek sol, tek sağ, iki el).
 4. **Görevler:** §4.3'teki görevler sırayla gösterilir. Üstte ilerleme çubuğu ve görev talimatı yer alır.
 5. **Özet:** Oturum süresi, toplanan parça sayısı, gerçekleşen sensör Hz değerleri, yükleme durumu.
@@ -473,12 +491,16 @@ Her görev `mark("task_start"/"task_end")` ile işaretlenir. Bir oturum yaklaş�
 | T1 | **Dokunma hedefleri** | Ekranda rastgele yerlerde 60–120 dp çaplı daireler belirir. Kullanıcı her birine dokunur. Hedef konumları ve boyutu `marker` ile yazılır. | 30 hedef |
 | T2 | **Liste kaydırma** | 200 öğelik bir listede belirtilen öğeyi bulup ona dokunmak ("47 numaralı işlemi bulun"). | 5 deneme |
 | T3 | **Kart kaydırma** | Kartları sağa/sola kaydırmak; ok yönü ekranda gösterilir. | 20 kart |
-| T4 | **PIN girişi** | Ekranda gösterilen **sahte** 4–6 haneli PIN `SecureKeypadView` ile girilir. | 10 deneme (her biri farklı sahte PIN) |
-| T5 | **Metin yazma** | Sistem klavyesiyle sahte bir IBAN, tutar ve açıklama yazmak (`trackTextField`). | 3 deneme |
+| T8 | **Hedef oyunu** | 20 saniye boyunca art arda gelen hedefler: bazıları dokunma, bazıları oku gösterilen kaydırma hedefi (yarıçap 38dp, kenar payı yarıçap+20dp, >10dp hareket kaydırma sayılır). Başarılı harekette hemen yeni hedef belirir. | 1 deneme (20 sn, çok sayıda hedef) |
+| T4 | **PIN girişi** | Ekranda gösterilen **sahte** 4–6 haneli PIN `SecureKeypadView` ile girilir. 10 denemede tek numaralılar (1,3,5,7,9) rastgele, çift numaralılar (2,4,6,8,10) sabit bir listeden (`739518`, `181117`, `387804`, `1908`, `159357`) sırayla gelir. | 10 deneme |
+| T5 | **Metin yazma** | Sistem klavyesiyle sahte bir IBAN, tutar ve açıklama yazmak (`trackTextField`). Denemelerin ilk yarısında (`trial <= trials/2`) IBAN'ın yanında "Kopyala" düğmesi çıkar ve IBAN alanında menüden yapıştırmaya izin verilir; diğerlerinde yapıştır seçeneği kaldırılır. Marker'lar: `t5_copy`, `t5_paste`, `t5_paste_blocked` (içerik yok); `task_start` → `paste_allowed`. | 3 deneme |
 | T6 | **Sahte para transferi** | Alıcı seç → tutar yaz → açıklama → onay ekranı → PIN ile onayla. Gerçek bir bankacılık akışını taklit eder. | 3 deneme |
 | T7 | **Serbest kullanım** | 60 saniye boyunca bir haber listesinde serbest gezinme. | 1 |
 
-- Görev sırası sabittir (T1 → T7). Bu, oturumları karşılaştırılabilir kılar.
+- Görev sırası sabittir: T1 → T2 → T3 → **T8** → T4 → T5 → T6 → T7 (T8 kodu, mevcut T4–T7'nin `code`/`name` değerlerini
+  değiştirmemek için `t8`'dir; listedeki **konumu** T3'ten hemen sonradır). Bu sabit sıra, oturumları karşılaştırılabilir kılar.
+- Üst sağda küçük bir **görev sayacı** (`task_counter`, ör. "4/8") gösterilir: mevcut görev / toplam görev. Görev değişiminde
+  ve "Atla" ile geçişte güncellenir; toplam, görev listesinden hesaplanır (sabit yazılmaz).
 - Her görev "Atla" düğmesine sahiptir; atlanan görev `result:"skipped"` olarak işaretlenir.
 - **Bot erişilebilirliği:** Tüm etkileşimli öğelerin sabit `resource-id`'leri ve `contentDescription`'ları olmalı (ör. `task_t1_target`, `keypad_key_5`). Böylece Appium ve UI Automator script'leri uygulamayı kolayca sürebilir. Hedef konumları ayrıca `marker`'larda bulunduğu için adb script'leri de konum bilgisini alabilir (§9).
 
@@ -569,9 +591,10 @@ Kimlik doğrulama yok. `200 {"ok":true,"version":"1.0.0"}`. Supabase'e basit bir
 ```json
 {
   "config_version": 1,
-  "chunk_seconds": 5,
+  "chunk_seconds": 10,
   "max_chunk_bytes": 5242880,
   "sensors": {
+    "dm": {"enabled": true, "rate_hz": 50},
     "acc": {"enabled": true, "rate_hz": 100},
     "acc_u": {"enabled": true, "rate_hz": 100},
     "gyr": {"enabled": true, "rate_hz": 100},
@@ -940,7 +963,7 @@ Son satır, bankacılık zararlısı senaryosudur: kullanıcı telefonu tutuyor,
 | **M1** | SDK iskeleti, saat tabanı, SensorCollector, ChunkWriter, LocalStore, Canlı Sensör ekranı | 1 hafta |
 | **M2** | TouchCollector, SecureKeypadView, trackTextField, DeviceCollector, Saat Testi ekranı | 1 hafta |
 | **M3** | Supabase şeması, Node.js API (tüm Faz 1 uçları ve testleri), Uploader | 1 hafta |
-| **M4** | Araştırma uygulaması: rıza, kurulum, T1–T7 görevleri, özet ekranı | 1–1,5 hafta |
+| **M4** | Araştırma uygulaması: rıza, kurulum, T1–T8 görevleri, özet ekranı | 1–1,5 hafta |
 | **M5** | Kabul testleri (§10), performans ölçümü, bot script'leri (§9) | 1 hafta |
 | **M6** | `tools/ingest`: Supabase'den indirme → parquet dönüştürme (GX10'da; Python) | 2–3 gün |
 

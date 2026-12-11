@@ -193,7 +193,13 @@ class HumanlikeInput(NaiveInput):
         # Basma-bırakma eğrisi: hızlı yükselir, ortada plato, sonda düşer.
         return max(0.05, min(1.0, 0.25 + 0.4 * math.sin(math.pi * min(1, u)) + self.r.gauss(0, 0.02)))
 
+    def _reaction_delay(self):
+        """Yalnızca `humanlike` modda: hedef gösterildikten sonra 250-600 ms tepki gecikmesi."""
+        time.sleep(self.r.uniform(0.25, 0.6))
+
     def tap(self, x, y, radius=None):
+        self._reaction_delay()
+        # Hedef merkezi çevresinde 2B Gauss dağılımıyla dokunma noktası.
         sigma = (radius or 40) * 0.18
         x, y = x + self.r.gauss(0, sigma), y + self.r.gauss(0, sigma)
         dur = self.r.lognormvariate(math.log(85), 0.3)  # basılı kalma süresi
@@ -225,9 +231,11 @@ class HumanlikeInput(NaiveInput):
         return pts
 
     def swipe(self, x1, y1, x2, y2, ms=250):
+        self._reaction_delay()
         self._run(self._path(x1, y1, x2, y2, ms * self.r.uniform(0.8, 1.6)))
 
     def drag(self, x1, y1, x2, y2, ms=900):
+        self._reaction_delay()
         # Minimum-jerk sonda hızı sıfıra indirir → fırlatma olmaz.
         self._run(self._path(x1, y1, x2, y2, ms * self.r.uniform(0.9, 1.3)))
 
@@ -317,6 +325,20 @@ class Bot:
                     self.cursor = i + 1
                     return m["attrs"]
             time.sleep(0.25)
+
+    def next_mark(self, name, task=None, timeout=5):
+        """İmleçten sonraki ilk eşleşen marker (ör. T8'in `target_game_target`'ı); imleci ilerletir. Yoksa None."""
+        end = time.time() + timeout
+        while time.time() < end:
+            ms = self.a.markers()
+            for i in range(self.cursor, len(ms)):
+                m = ms[i]
+                at = m.get("attrs", {})
+                if m.get("name") == name and (task is None or at.get("task") == task):
+                    self.cursor = i + 1
+                    return at
+            time.sleep(0.2)
+        return None
         raise RuntimeError(f"no task_start for {task}")
 
     # ---------------------------------------------------------------- akışlar
@@ -427,6 +449,25 @@ class Bot:
             self.inp.swipe(cx, cy, cx + dx, cy, 200)
             self.pause(0.6)
 
+    DIRS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+
+    def t8(self):
+        """T8 Hedef oyunu (20 sn, `target_game`): sırayla gelen dokunma/kaydırma hedeflerini ele alır."""
+        self.next_start("target_game")
+        end = time.time() + 22
+        while time.time() < end:
+            attrs = self.next_mark("target_game_target", task="target_game", timeout=1.5)
+            if attrs is None:
+                break  # görev süresi doldu (task_end)
+            x, y, r = float(attrs["x"]), float(attrs["y"]), float(attrs["r_px"])
+            if attrs["type"] == "tap":
+                self.inp.tap(x, y, radius=r)
+            else:
+                dx, dy = self.DIRS[attrs["dir"]]
+                dist = r * 2.2  # eşik (10dp) rahatça aşılsın
+                self.inp.swipe(x, y, x + dx * dist, y + dy * dist, 200)
+            self.pause(0.1)
+
     def enter_pin(self, display_rid):
         pin = self.wait(rid=display_rid).get("text")
         root = self.a.dump()
@@ -505,7 +546,7 @@ def main():
     ap.add_argument("--placement", choices=["hand", "table", "holder", "lap", "other"],
                     help="telefonun konumu (§9.3 gerçek cihaz satırları: table | holder | hand)")
     ap.add_argument("--first-run", action="store_true", help="Ayarlar + Rıza ekranlarını da geç")
-    ap.add_argument("--tasks", default="t1,t2,t3,t4,t5,t6,t7", help="çalıştırılacak görevler; diğerleri 'Atla' ile geçilir")
+    ap.add_argument("--tasks", default="t1,t2,t3,t8,t4,t5,t6,t7", help="çalıştırılacak görevler; diğerleri 'Atla' ile geçilir")
     ap.add_argument("-s", "--serial")
     args = ap.parse_args()
 
@@ -517,7 +558,7 @@ def main():
         bot.first_run()
     bot.setup(args.host, args.placement)
     wanted = set(args.tasks.split(","))
-    for t in ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]:
+    for t in ["t1", "t2", "t3", "t8", "t4", "t5", "t6", "t7"]:
         t0 = time.time()
         if t in wanted:
             getattr(bot, t)()

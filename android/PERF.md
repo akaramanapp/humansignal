@@ -2,6 +2,12 @@
 
 > Ölçümler 2026-11-12: **gerçek cihaz Huawei YAL-L21** (Kirin 980, Android 10, EMUI 11, 8 çekirdek), emülatör
 > (Pixel_5 AVD, API 30) ve JVM. Pil ölçümü henüz yapılmadı.
+>
+> **Not (2026-12-09):** Bu ölçümlerden sonra `chunk_seconds` varsayılanı 5→10 saniyeye çıkarıldı ve türetilmiş
+> `dm` akışı eklendi (yeni bir `Sensor`/dinleyici açmaz; zaten kayıtlı `lin`/`acc` olayına "biner", bkz. SPEC.md
+> §3.4). Bu yüzden `dm` SDK'nın CPU/dinleyici maliyetini pratikte artırmaz. Aşağıdaki sayılar henüz bu iki
+> değişiklikle yeniden ölçülmedi; bu makinede emülatör/gerçek cihaz erişimi olmadığı için yeniden ölçüm
+> yapılamadı — bir sonraki gerçek cihaz turunda güncellenmeli.
 
 ## Gerçek cihaz (Huawei YAL-L21) — belirleyici sonuç
 

@@ -8,9 +8,9 @@ Tarih: 2026-11-12 · Ortam: Pixel_5 emülatörü (API 30); **gerçek cihaz: Huaw
 | A2 | Saat hizalama hatası medyan < 20 ms | ✅ | Huawei YAL-L21, Saat Testi: 10/10 vuruş algılandı, **medyan \|fark\| 9,5 ms**; işaretli farklar −17,7…+23,3 ms, ortalama ≈ +0,2 ms (sistematik kayma yok). |
 | A3 | Uçak modunda oturum, bağlantı gelince **eksiksiz** yükleniyor | ✅ (kısmi süre) | Uçak modunda 31 sn (7/7), ~3 dk (37 parça) ve ~6 dk (68 parça) oturumlar bağlantı gelince 45–75 sn içinde yüklendi; 1.486 parçalık oturum `complete`. Kesintisiz 10 dk'lık tek koşu bot hatası yüzünden tamamlanmadı. |
 | A4 | Aynı parçanın tekrarı veri çiftlemiyor | ✅ | API testi (`duplicate`, sayaç artmıyor) + gerçek API'ye SDK sözleşme testi. |
-| A5 | Arka plan/ön plan: toplama devam ediyor, `lifecycle` yazılıyor | 🟡 | M1'de elle: arka planda sensörler durdu, `lifecycle` olayları parçalarda. Otomatik test hazır, çalıştırılmadı: `tools/acceptance/a5_background.py`. |
+| A5 | Arka plan/ön plan: toplama devam ediyor, `lifecycle` yazılıyor | ✅ | Emülatör (Android 16, API 36.1): 10 sn ön plan → 20 sn arka plan → geri dönüş; oturum eksiksiz yüklendi (4/4), `lifecycle`: foreground → background → foreground, ivmede tek boşluk (18,9 sn) yalnızca arka plana denk geliyor, uygulama görev ekranına döndü. Doğrulama `a5_background.py` ile aynı akış, kontrol adımı yerel bellek içi API'den okundu (Supabase yerine). |
 | A6 | Hiçbir dosyada yazılan metin ya da gerçek PIN yok | ✅ | Birim + cihaz testleri; Supabase'teki tam oturumda 110/110 parça tarandı: yazılan sahte IBAN/açıklama/alıcı yok, PIN dokunmaları maskeli (`npm run inspect`). |
-| A7 | SDK hiçbir hata senaryosunda host'u çökertmiyor | 🟡 | Ağsız, geçersiz adres, sunucu hataları, 401, bozuk kuyruk: birim testli. Disk/aşırı büyük olay/yanlış kullanım cihaz testleri yazıldı (`RobustnessTest`), çalıştırılmadı. |
+| A7 | SDK hiçbir hata senaryosunda host'u çökertmiyor | 🟡 | Ağsız, geçersiz adres, sunucu hataları, 401, bozuk kuyruk: birim testli. Yanlış kullanım, oturum ortasında depolama klasörünün silinmesi ve aşırı büyük olay: `RobustnessTest` 3/3 emülatörde (Android 16) geçti. |
 | A8 | Performans bütçesi | ❌ gerçek cihazda | `android/PERF.md`: Huawei'de SDK ~%19 tek çekirdek (hedef < %5), ana thread p50 0,47 / p99 2,7 ms (hedef < 0,2 ms); ek heap ✅. Veri kalitesini etkilemiyor (Hz hedefte, kayıp yok); Faz 2 (bankacılık) öncesi optimize edilmeli. |
 | A9 | Emülatörde `tool = mouse` ya da `emulator_hints` dolu | ✅ | `emulator_hints`: `build.hardware:ranchu`, `sensor:goldfish`, `sensor:aosp`, … |
 | A10 | Katılımcı silme tüm Storage dosyalarını ve satırları siliyor | ✅ | `npm run a10` gerçek Supabase'te 13/13 (yetim nesne dahil, audit'te kişisel veri yok). |
@@ -39,4 +39,6 @@ olmadığı için denenmedi. Bot'larla toplanan oturumlarda gözlenen ayırt edi
 
 **Önerilen**
 - Katılımcılara release build verin (debug build'deki STOP receiver'ı ve logcat marker'larını içermez); imzalama anahtarı gerekli.
-- Kalan emülatör testleri (A5, A7) — ilk pilot verisiyle birlikte de doğrulanabilir.
+- Cihaz testleri (`./gradlew :sdk:connectedDebugAndroidTest`) Android 16 emülatöründe 7/7 geçiyor. Test APK'sının hedef SDK'sı
+  düşükse Android 16 üstüne "eski sürüm" uyarısı koyup dokunma enjeksiyonunu engelliyordu; `sdk/build.gradle.kts` içinde
+  `testOptions.targetSdk = 35` ile giderildi.

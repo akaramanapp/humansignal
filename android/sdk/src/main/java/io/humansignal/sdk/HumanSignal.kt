@@ -76,7 +76,8 @@ object HumanSignal {
     private const val PREFS = "io.humansignal.sdk"
     private const val BACKGROUND_TIMEOUT_MS = 10 * 60 * 1000L
     private const val BATTERY_INTERVAL_MS = 30_000L
-    private const val CHUNK_SECONDS = 5
+    private const val CHUNK_SECONDS = 10
+    private const val DM_DEFAULT_HZ = 50
     private const val MAX_CHUNK_UNCOMPRESSED = 2 * 1024 * 1024
     private const val CONFIG_VERSION_EMBEDDED = 1
     private const val NET_TIMEOUT_AT_START_SEC = 3L
@@ -370,8 +371,15 @@ object HumanSignal {
     internal fun uploadEngine(): UploadEngine? {
         val s = store ?: return null
         val a = api ?: return null
-        return UploadEngine(s, a, onProgress = { refreshStoreStatus() }, log = { log("upload: $it") })
+        return UploadEngine(
+            s, a, onProgress = { refreshStoreStatus() }, log = { log("upload: $it") },
+            onSessionResult = { r -> _uploadResults.update { it + (r.localSessionId to r) } },
+        )
     }
+
+    private val _uploadResults = MutableStateFlow<Map<String, UploadResult>>(emptyMap())
+    /** Oturumun sunucudaki nihai sonucu (yerel oturum id'sine göre); sunucu onaylayana dek o oturum için yoktur. */
+    val uploadResults: StateFlow<Map<String, UploadResult>> = _uploadResults.asStateFlow()
 
     internal fun wifiOnly(): Boolean = config?.wifiOnlyUpload == true || cachedConfig()?.wifiOnly == true
 
@@ -448,10 +456,12 @@ object HumanSignal {
         val sensors = LinkedHashMap(defaultSensorSettings())
         (j["sensors"] as? Map<String, Any?>)?.forEach { (name, v) ->
             val m = v as? Map<String, Any?> ?: return@forEach
-            if (SensorSpecs.byStream(name) == null) return@forEach
+            val isDm = name == "dm"
+            if (!isDm && SensorSpecs.byStream(name) == null) return@forEach
             val enabled = m["enabled"] as? Boolean ?: true
             val hz = (m["rate_hz"] as? Number)?.toInt()?.coerceIn(1, 200)   // 200 Hz üstü izin gerektirir (§3.1)
-            sensors[name] = SensorSetting(enabled, hz ?: SensorSpecs.byStream(name)!!.defaultHz)
+            val defaultHz = if (isDm) DM_DEFAULT_HZ else SensorSpecs.byStream(name)!!.defaultHz
+            sensors[name] = SensorSetting(enabled, hz ?: defaultHz)
         }
         val wifi = ((j["upload"] as? Map<String, Any?>)?.get("wifi_only") as? Boolean) ?: false
         return RemoteConfig(version, chunk, sensors, wifi)
@@ -637,7 +647,8 @@ object HumanSignal {
 
     /** M3'te `/v1/config`'ten gelecek; şimdilik gömülü varsayılanlar (§3.4). */
     private fun defaultSensorSettings(): Map<String, SensorSetting> =
-        SensorSpecs.ALL.associate { it.stream to SensorSetting(true, it.defaultHz) }
+        SensorSpecs.ALL.associate { it.stream to SensorSetting(true, it.defaultHz) } +
+            ("dm" to SensorSetting(true, DM_DEFAULT_HZ))
 
     private fun lifecycle(event: String, extra: Map<String, Any?> = emptyMap()) {
         val a = active ?: return

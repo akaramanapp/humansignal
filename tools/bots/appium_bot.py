@@ -92,6 +92,25 @@ class AppiumBot:
             time.sleep(0.3)
         raise RuntimeError(f"no task_start for {task}")
 
+    def next_mark(self, name, task=None, timeout=5):
+        """Logcat'ten (HS-MARK) sıradaki eşleşen marker (ör. T8'in `target_game_target`'ı). Yoksa None."""
+        end = time.time() + timeout
+        while time.time() < end:
+            for entry in self.d.get_log("logcat"):
+                msg = entry.get("message", "")
+                if "HS-MARK" in msg and "{" in msg:
+                    try:
+                        self.marks.append(json.loads(msg[msg.index("{"):]))
+                    except json.JSONDecodeError:
+                        pass
+            for i, m in enumerate(self.marks):
+                at = m.get("attrs", {})
+                if m.get("name") == name and (task is None or at.get("task") == task):
+                    self.marks = self.marks[i + 1:]
+                    return at
+            time.sleep(0.2)
+        return None
+
     # ---------------------------------------------------------------- akış
     def setup(self, host):
         nxt = self.d.find_elements(AppiumBy.ID, f"{PKG}:id/summary_new_session")
@@ -132,6 +151,25 @@ class AppiumBot:
             x, y = self.center(self.el("task_t3_card"))
             self.swipe(x, y, x + (450 if exp == "right" else -450), y, 200)
             time.sleep(0.5)
+
+    DIRS = {"up": (0, -1), "down": (0, 1), "left": (-1, 0), "right": (1, 0)}
+
+    def t8(self):
+        """T8 Hedef oyunu (20 sn, `target_game`): sırayla gelen dokunma/kaydırma hedeflerini ele alır."""
+        self.next_start("target_game")
+        end = time.time() + 22
+        while time.time() < end:
+            attrs = self.next_mark("target_game_target", task="target_game", timeout=1.5)
+            if attrs is None:
+                break  # görev süresi doldu (task_end)
+            x, y, r = float(attrs["x"]), float(attrs["y"]), float(attrs["r_px"])
+            if attrs["type"] == "tap":
+                self.tap_xy(x, y)
+            else:
+                dx, dy = self.DIRS[attrs["dir"]]
+                dist = r * 2.2
+                self.swipe(x, y, x + dx * dist, y + dy * dist, 200)
+            time.sleep(0.1)
 
     def pin(self, display):
         p = self.el(display).text
@@ -188,13 +226,13 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--server", default="http://127.0.0.1:4723")
     ap.add_argument("--host", default="emulator_android_studio")
-    ap.add_argument("--tasks", default="t1,t2,t3,t4,t5,t6,t7")
+    ap.add_argument("--tasks", default="t1,t2,t3,t8,t4,t5,t6,t7")
     args = ap.parse_args()
     bot = AppiumBot(args.server)
     try:
         bot.setup(args.host)
         wanted = set(args.tasks.split(","))
-        for t in ["t1", "t2", "t3", "t4", "t5", "t6", "t7"]:
+        for t in ["t1", "t2", "t3", "t8", "t4", "t5", "t6", "t7"]:
             t0 = time.time()
             if t in wanted:
                 getattr(bot, t)()

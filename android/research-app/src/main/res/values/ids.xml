@@ -31,6 +31,7 @@
     <item name="summary_text" type="id" />
     <item name="summary_upload" type="id" />
     <item name="task_container" type="id" />
+    <item name="task_counter" type="id" />
     <item name="task_header" type="id" />
     <item name="task_instruction" type="id" />
     <item name="task_progress" type="id" />
@@ -41,6 +42,7 @@
     <item name="task_t4_keypad" type="id" />
     <item name="task_t4_pin_display" type="id" />
     <item name="task_t5_amount" type="id" />
+    <item name="task_t5_copy_iban" type="id" />
     <item name="task_t5_desc" type="id" />
     <item name="task_t5_iban" type="id" />
     <item name="task_t5_prompt_amount" type="id" />
@@ -61,5 +63,6 @@
     <item name="task_t6_summary" type="id" />
     <item name="task_t7_back" type="id" />
     <item name="task_t7_list" type="id" />
+    <item name="task_t8_target" type="id" />
     <item name="x" type="id" />
 </resources>
