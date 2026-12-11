@@ -33,7 +33,7 @@ class SummaryActivity : AppCompatActivity() {
         }))
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
-                HumanSignal.lastSummary.combine(HumanSignal.status) { s, st -> s to st }.collect { (s, st) ->
+                combine(HumanSignal.lastSummary, HumanSignal.status, HumanSignal.uploadResults) { s, st, rs -> Triple(s, st, s?.let { rs[it.localSessionId] }) }.collect { (s, st, result) ->
                     body.text = if (s == null) "Özet yok." else buildString {
                         append("Süre            : ").append(String.format(Locale.US, "%.0f sn (%.1f dk)", s.durationS, s.durationS / 60)).append('\n')
                         append("Parça           : ").append(s.totalChunks).append('\n')
@@ -45,8 +45,20 @@ class SummaryActivity : AppCompatActivity() {
                         if (s.sensorsMissing.isNotEmpty()) append("  eksik: ").append(s.sensorsMissing.joinToString()).append('\n')
                     }
                     upload.text = when {
-                        st.uploadError != null -> "Yükleme durdu: ${st.uploadError}"
-                        st.pendingChunks == 0 -> "✓ Tüm veriler yüklendi"
+                        result != null && result.success ->
+                            "✓ VERİ TOPLAMA BAŞARILI\nTüm parçalar sunucuya kaydedildi ve sunucu oturumu onayladı."
+                        result != null -> buildString {
+                            append("✗ VERİ TOPLAMA BAŞARISIZ\n")
+                            when {
+                                result.httpCode != null -> append("Sunucu oturumu kapatmayı reddetti (HTTP ${result.httpCode}).\n")
+                                result.serverStatus != "complete" -> append("Sunucu oturumu tamamlanmış saymadı (durum: ${result.serverStatus}).\n")
+                            }
+                            if (result.missing.isNotEmpty()) append("Sunucuda eksik parça: ${result.missing.joinToString()}\n")
+                            if (result.failedChunks > 0) append("Sunucunun reddettiği parça: ${result.failedChunks}\n")
+                            if (result.droppedChunks > 0) append("Telefonda yazılamayan parça: ${result.droppedChunks}\n")
+                        }.trimEnd()
+                        st.uploadError != null -> "✗ VERİ TOPLAMA BAŞARISIZ\nYükleme durdu: ${st.uploadError}\n(Veri telefonda şifreli bekliyor; sorun giderilince yüklenir.)"
+                        st.pendingChunks == 0 -> "Sunucu onayı bekleniyor…"
                         st.uploadRetryInSec != null -> "Yükleniyor… ${st.pendingChunks} parça bekliyor (yeniden deneme ${st.uploadRetryInSec} sn)"
                         else -> "Yükleniyor… ${st.pendingChunks} parça bekliyor"
                     }

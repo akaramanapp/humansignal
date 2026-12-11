@@ -129,9 +129,10 @@ on conflict (id) do nothing;
 
 insert into app_config (id, config_version, config) values (1, 1, '{
   "config_version": 1,
-  "chunk_seconds": 5,
+  "chunk_seconds": 10,
   "max_chunk_bytes": 5242880,
   "sensors": {
+    "dm":    {"enabled": true, "rate_hz": 50},
     "acc":   {"enabled": true, "rate_hz": 100},
     "acc_u": {"enabled": true, "rate_hz": 100},
     "gyr":   {"enabled": true, "rate_hz": 100},
@@ -169,5 +170,19 @@ revoke execute on function public.increment_received(uuid) from public, anon, au
 insert into public.hs_schema_migrations(name) values ('0003_grants.sql') on conflict do nothing;
 
 revoke all on public.hs_schema_migrations from anon, authenticated;
+
+-- ===================== 0004_dm_sensor_and_chunk_seconds.sql =====================
+-- `dm` (DeviceMotion, türetilmiş akış) sensörünü ekler ve chunk_seconds varsayılanını 5→10 saniyeye çıkarır (§3.4).
+-- (Üstteki ilk insert zaten bu değerleri içeriyor; bu blok yalnızca var olan projelerde `npm run db:migrate` ile
+-- eklenen 0004 migration'ı burada da uygulayıp hs_schema_migrations kaydını tutarlı tutar.)
+
+update app_config
+set config = jsonb_set(
+    jsonb_set(config, '{chunk_seconds}', '10'::jsonb, true),
+    '{sensors,dm}', '{"enabled": true, "rate_hz": 50}'::jsonb, true
+)
+where id = 1;
+
+insert into public.hs_schema_migrations(name) values ('0004_dm_sensor_and_chunk_seconds.sql') on conflict do nothing;
 
 commit;

@@ -74,6 +74,19 @@ internal class SensorCollector(
     private var activeAccumNs = 0L
     private var samplesSinceCheck = 0
 
+    // --- `dm` (DeviceMotion, türetilmiş akış; §3.4) ---
+    // Yeni bir Android Sensor/listener açmaz: `lin` (veya o yoksa `acc`) olayına "biner" ve o anki
+    // `lin`/`acc`/`gyr`/`rot` son değerlerinden 13 sütunluk bir bileşik örnek üretir.
+    private var dmEnabled = false
+    private var dmTargetHz: Int? = null
+    private var dmDriver: String? = null // "lin" | "acc" | null (temel sensörler yoksa)
+    private var dmBuffer: ColumnBuffer? = null
+    private var dmCountWindow = 0
+    private var dmCountTotal = 0L
+    private var dmRateHz = 0.0
+    private var dmClockBasis: String? = null
+    private val dmLast = FloatArray(DM_DIMS) { Float.NaN }
+
     /** Cihazdaki sensörleri bulur. Bir kez, oturum başında çağrılır. */
     fun discover() {
         for (spec in SensorSpecs.ALL) {
@@ -82,6 +95,17 @@ internal class SensorCollector(
             val sensor = try { sm.getDefaultSensor(spec.type) } catch (e: Exception) { null }
             if (sensor == null) { missing.add(spec.stream); continue }
             active[spec.stream] = Active(spec, sensor, s?.rateHz ?: spec.defaultHz)
+        }
+        val dmSetting = settings["dm"]
+        dmEnabled = dmSetting?.enabled ?: true
+        if (dmEnabled) {
+            dmTargetHz = dmSetting?.rateHz ?: active["lin"]?.targetHz ?: active["acc"]?.targetHz ?: 50
+            dmDriver = when {
+                active.containsKey("lin") -> "lin"
+                active.containsKey("acc") -> "acc"
+                else -> null
+            }
+            if (dmDriver == null) { missing.add("dm"); dmEnabled = false }
         }
     }
 
@@ -103,6 +127,7 @@ internal class SensorCollector(
         activeSinceNs = now
         lastRateTickNs = now
         for (a in active.values) a.countWindow = 0
+        dmCountWindow = 0
     }
 
     fun unregister() {
@@ -111,24 +136,30 @@ internal class SensorCollector(
         registered = false
         activeAccumNs += SystemClock.elapsedRealtimeNanos() - activeSinceNs
         for (a in active.values) a.rateHz = 0.0
+        dmRateHz = 0.0
     }
 
     val isRegistered: Boolean get() = registered
 
     /** Biriken tamponları devralır, yerlerine boş tampon koyar. */
     fun drain(): List<ColumnBuffer> {
-        val out = ArrayList<ColumnBuffer>(active.size)
+        val out = ArrayList<ColumnBuffer>(active.size + 1)
         for (a in active.values) {
             val b = a.buffer ?: continue
             if (b.size == 0) continue
             out.add(b)
             a.buffer = ColumnBuffer(b.stream, b.dims, maxOf(64, b.size + b.size / 4))
         }
+        val db = dmBuffer
+        if (db != null && db.size > 0) {
+            out.add(db)
+            dmBuffer = ColumnBuffer("dm", DM_DIMS, maxOf(64, db.size + db.size / 4))
+        }
         samplesSinceCheck = 0
         return out
     }
 
-    fun estimatedBytes(): Int = active.values.sumOf { it.buffer?.estimatedBytes() ?: 0 }
+    fun estimatedBytes(): Int = active.values.sumOf { it.buffer?.estimatedBytes() ?: 0 } + (dmBuffer?.estimatedBytes() ?: 0)
 
     /** Saniyede bir çağrılır: gerçekleşen hızı hesaplar. */
     fun tickRates() {
@@ -140,15 +171,27 @@ internal class SensorCollector(
             a.rateHz = a.countWindow / dt
             a.countWindow = 0
         }
+        dmRateHz = dmCountWindow / dt
+        dmCountWindow = 0
     }
 
-    fun snapshot(): List<io.humansignal.sdk.SensorStatus> = active.values.map { a ->
-        io.humansignal.sdk.SensorStatus(
-            stream = a.spec.stream,
-            targetHz = a.targetHz,
-            actualHz = a.rateHz,
-            lastValues = (0 until a.lastDims).map { a.last[it] },
-            clockBasis = a.clock?.basis,
+    fun snapshot(): List<io.humansignal.sdk.SensorStatus> {
+        val out = active.values.map { a ->
+            io.humansignal.sdk.SensorStatus(
+                stream = a.spec.stream,
+                targetHz = a.targetHz,
+                actualHz = a.rateHz,
+                lastValues = (0 until a.lastDims).map { a.last[it] },
+                clockBasis = a.clock?.basis,
+            )
+        }
+        if (!dmEnabled) return out
+        return out + io.humansignal.sdk.SensorStatus(
+            stream = "dm",
+            targetHz = dmTargetHz,
+            actualHz = dmRateHz,
+            lastValues = dmLast.toList(),
+            clockBasis = dmClockBasis,
         )
     }
 
@@ -157,9 +200,55 @@ internal class SensorCollector(
         val activeNs = activeAccumNs + if (registered) SystemClock.elapsedRealtimeNanos() - activeSinceNs else 0
         val secs = activeNs / 1e9
         if (secs <= 0) return emptyMap()
-        return active.values.filter { it.targetHz != null }.associate { a ->
+        val base = active.values.filter { it.targetHz != null }.associate { a ->
             a.spec.stream to Math.round(a.countTotal / secs * 10.0) / 10.0
         }
+        return if (dmEnabled) base + ("dm" to Math.round(dmCountTotal / secs * 10.0) / 10.0) else base
+    }
+
+    /**
+     * `lin` (veya o yoksa `acc`) olayına binerek "dm" örneği üretir; yeni bir sensör dinleyicisi açmaz.
+     * Sütun sırası (13): acceleration x/y/z, accelerationIncludingGravity x/y/z,
+     * rotationRate alpha/beta/gamma (°/s), rotation alpha/beta/gamma (°), interval (ms). Bkz. SPEC.md §3.4.
+     */
+    private fun composeDm(t: Long) {
+        val arr = FloatArray(DM_DIMS) { Float.NaN }
+        active["lin"]?.let { if (it.lastDims >= 3) { arr[0] = it.last[0]; arr[1] = it.last[1]; arr[2] = it.last[2] } }
+        active["acc"]?.let { if (it.lastDims >= 3) { arr[3] = it.last[0]; arr[4] = it.last[1]; arr[5] = it.last[2] } }
+        active["gyr"]?.let {
+            if (it.lastDims >= 3) {
+                val toDeg = (180.0 / Math.PI).toFloat()
+                // Cihaz eksen kuralı: z→alpha (yaw), x→beta (pitch), y→gamma (roll) (Expo DeviceMotion'a yakın).
+                arr[6] = it.last[2] * toDeg
+                arr[7] = it.last[0] * toDeg
+                arr[8] = it.last[1] * toDeg
+            }
+        }
+        active["rot"]?.let { a ->
+            if (a.lastDims >= 4) {
+                try {
+                    val rv = a.last.copyOf(a.lastDims)
+                    val rMat = FloatArray(9)
+                    SensorManager.getRotationMatrixFromVector(rMat, rv)
+                    val orient = FloatArray(3)
+                    SensorManager.getOrientation(rMat, orient)
+                    var alpha = Math.toDegrees(orient[0].toDouble())
+                    if (alpha < 0) alpha += 360.0
+                    arr[9] = alpha.toFloat()
+                    arr[10] = Math.toDegrees(orient[1].toDouble()).toFloat()
+                    arr[11] = Math.toDegrees(orient[2].toDouble()).toFloat()
+                } catch (_: Exception) { /* dönüşüm başarısızsa NaN kalır */ }
+            }
+        }
+        arr[12] = dmTargetHz?.let { 1000f / it } ?: Float.NaN
+
+        var b = dmBuffer
+        if (b == null) { b = ColumnBuffer("dm", DM_DIMS, (dmTargetHz ?: 50) * 6); dmBuffer = b }
+        b.add(t, arr)
+        System.arraycopy(arr, 0, dmLast, 0, DM_DIMS)
+        dmClockBasis = active["lin"]?.clock?.basis ?: active["acc"]?.clock?.basis
+        dmCountWindow++
+        dmCountTotal++
     }
 
     private fun listenerFor(a: Active): SensorEventListener = listeners.getOrPut(a.sensor) {
@@ -183,6 +272,7 @@ internal class SensorCollector(
                     a.countWindow++
                     a.countTotal++
                     sampleTap?.invoke(a.spec.stream, t, e.values)
+                    if (dmEnabled && a.spec.stream == dmDriver) composeDm(t)
                     if (++samplesSinceCheck >= 512) { samplesSinceCheck = 0; onSampleBudget() }
                 } catch (ex: Exception) {
                     onError("sensor ${a.spec.stream}", ex)
@@ -198,5 +288,9 @@ internal class SensorCollector(
                 } catch (_: Exception) {}
             }
         }
+    }
+
+    private companion object {
+        const val DM_DIMS = 13
     }
 }

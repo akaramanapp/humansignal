@@ -1,5 +1,6 @@
 package io.humansignal.sdk.internal
 
+import io.humansignal.sdk.UploadResult
 import java.io.IOException
 
 /** Bir yükleme turunun sonucu. */
@@ -18,6 +19,8 @@ internal class UploadEngine(
     private val api: ApiClient,
     private val onProgress: () -> Unit = {},
     private val log: (String) -> Unit = {},
+    /** Oturum sunucuda tamamlandığında (ya da `complete` reddedildiğinde) nihai sonuç. */
+    private val onSessionResult: (UploadResult) -> Unit = {},
 ) {
     /** Kaydedilmemiş tek bir oturumu sunucuya kaydeder. Başarılıysa sunucu id'sini döner. */
     @Throws(IOException::class)
@@ -120,6 +123,7 @@ internal class UploadEngine(
                 @Suppress("UNCHECKED_CAST")
                 val missing = (r.json?.list("missing") ?: emptyList<Any?>()).map { (it as Number).toInt() }
                 log("complete server=$server status=$status missing=$missing")
+                onSessionResult(result(sid, server, meta, status, missing, null))
                 // Eksikler yerelde yoksa (düşürülmüş/başarısız) tekrar denemenin anlamı yok: yerel kaydı kapat.
                 finishLocal(sid, meta)
                 UploadOutcome.DONE
@@ -127,9 +131,20 @@ internal class UploadEngine(
             r.code == 401 || r.code == 403 -> UploadOutcome.AUTH_FAILED
             r.code == 404 -> { store.updateSessionMeta(sid) { it["server_session_id"] = null }; UploadOutcome.RETRY }
             r.code == 429 || r.code >= 500 -> UploadOutcome.RETRY
-            else -> { log("complete rejected code=${r.code}"); finishLocal(sid, meta); UploadOutcome.DONE }
+            else -> {
+                log("complete rejected code=${r.code}")
+                onSessionResult(result(sid, server, meta, null, emptyList(), r.code))
+                finishLocal(sid, meta); UploadOutcome.DONE
+            }
         }
     }
+
+    private fun result(sid: String, server: String?, meta: Map<String, Any?>, status: String?, missing: List<Int>, code: Int?) = UploadResult(
+        localSessionId = sid, serverSessionId = server, serverStatus = status, missing = missing,
+        failedChunks = (meta["failed_chunks"] as? Number)?.toInt() ?: 0,
+        droppedChunks = (meta["dropped_chunks"] as? Number)?.toInt() ?: 0,
+        httpCode = code,
+    )
 
     private fun finishLocal(sid: String, meta: Map<String, Any?>) {
         if (meta.str("state") != "closed") return

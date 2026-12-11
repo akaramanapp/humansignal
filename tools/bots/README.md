@@ -1,8 +1,8 @@
 # Bot verisi toplama (SPEC §9)
 
 Her bot oturumu araştırma uygulamasında **Bot** etiketiyle başlar. Script'ler bunu kendileri yapar (Oturum Kurulumu → Bot → araç/host),
-T1–T7'yi yürütür ve Özet ekranında yüklemenin bitmesini bekler. Uygulama Oturum Kurulumu ya da Özet ekranında olmalı
-(ilk kurulumda `adb_bot.py --first-run` Ayarlar + Rıza'yı da geçer).
+T1–T8'i yürütür (T8 "Hedef oyunu" T3'ten hemen sonra, T4'ten önce gelir) ve Özet ekranında yüklemenin bitmesini bekler.
+Uygulama Oturum Kurulumu ya da Özet ekranında olmalı (ilk kurulumda `adb_bot.py --first-run` Ayarlar + Rıza'yı da geçer).
 
 ## adb (`bot_tool = adb_input`) — `adb_bot.py`
 
@@ -16,7 +16,9 @@ python3 tools/bots/adb_bot.py --mode naive|jitter|humanlike [--host real_device]
 | `jitter` | merkezden Gauss sapma (σ = 0.3·yarıçap), swipe süresi ×0.6–1.8 | log-normal |
 | `humanlike` | `injector/` (app_process, ~120 Hz): Bezier yol, minimum-jerk hız, titreme, basınç/boyut eğrisi, `finger` | log-normal tepki, karakter karakter yazma |
 
-`humanlike` önce enjektörü derler: `tools/bots/injector/build.sh` (JDK 17 + Android SDK build-tools 35).
+`humanlike` önce enjektörü derler: `tools/bots/injector/build.sh` (JDK 17 + Android SDK build-tools 35). Ayrıca yalnızca
+`humanlike` modda: bir hedef gösterildikten sonra dokunma/kaydırmadan önce 250–600 ms'lik bir tepki gecikmesi beklenir
+ve dokunma noktası hedef merkezi çevresinde 2B Gauss dağılımıyla seçilir (`naive`/`jitter` değişmedi).
 
 Konum bilgisi: T1 hedef koordinatları debug build'in logcat marker'larından okunur (`adb logcat -s HS-MARK`, §9.1);
 diğer öğeler resource-id / contentDescription ile bulunur (§4.3). Oturumu dışarıdan durdurmak (yalnızca debug build):

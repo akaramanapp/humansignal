@@ -63,7 +63,7 @@ describe('GET /v1/config', () => {
     expect(r.statusCode).toBe(200);
     const c = r.json();
     expect(c.config_version).toBe(1);
-    expect(c.chunk_seconds).toBe(5);
+    expect(c.chunk_seconds).toBe(10);
     expect(c.sensors.acc).toEqual({ enabled: true, rate_hz: 100 });
     expect(c.upload).toEqual({ wifi_only: false, max_local_mb: 200 });
   });

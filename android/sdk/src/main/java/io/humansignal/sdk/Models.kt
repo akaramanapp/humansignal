@@ -135,6 +135,22 @@ data class ClockTestState(
     val passed: Boolean?,           // null = henüz bitmedi
 )
 
+/**
+ * Bir oturumun sunucudaki nihai sonucu: `POST /v1/sessions/{id}/complete` yanıtı + yerelde kaybolan/reddedilen parçalar.
+ * [success] yalnızca sunucu oturumu `complete` olarak onayladıysa ve hiçbir parça eksik/kayıp/reddedilmiş değilse true.
+ */
+data class UploadResult(
+    val localSessionId: String,
+    val serverSessionId: String?,
+    val serverStatus: String?,        // sunucunun döndüğü durum ("complete", "partial" …); reddedildiyse null
+    val missing: List<Int>,           // sunucunun eksik saydığı parça numaraları
+    val failedChunks: Int,            // sunucunun kalıcı reddettiği parçalar (400/413/422)
+    val droppedChunks: Int,           // telefonda disk/kuyruk nedeniyle hiç yazılamayanlar
+    val httpCode: Int?,               // `complete` reddedildiyse HTTP kodu
+) {
+    val success: Boolean get() = serverStatus == "complete" && missing.isEmpty() && failedChunks == 0 && droppedChunks == 0
+}
+
 /** Son kapanan oturumun özeti (Özet ekranı için, §4.2 madde 5). */
 data class SessionSummary(
     val localSessionId: String,

@@ -21,6 +21,7 @@ import io.humansignal.research.tasks.FreeUseTask
 import io.humansignal.research.tasks.ListScrollTask
 import io.humansignal.research.tasks.PinEntryTask
 import io.humansignal.research.tasks.TapTargetsTask
+import io.humansignal.research.tasks.TargetGameTask
 import io.humansignal.research.tasks.TextEntryTask
 import io.humansignal.sdk.HumanSignal
 import kotlinx.coroutines.launch
@@ -49,13 +50,13 @@ abstract class Task(val code: String, val name: String, val title: String, val t
     open fun cleanup() {}
 }
 
-/** Görevler (§4.3): sıra sabit, T1 → T7. Oturum ~8–10 dakika. */
+/** Görevler (§4.3): sıra sabit, T1 → T2 → T3 → T8 → T4 → T5 → T6 → T7. Oturum ~8–10 dakika. */
 class TaskActivity : AppCompatActivity(), TaskHost {
     override val activity: AppCompatActivity get() = this
     override val random = Random(System.nanoTime())
 
     private val tasks: List<Task> = listOf(
-        TapTargetsTask(), ListScrollTask(), CardSwipeTask(), PinEntryTask(), TextEntryTask(), FakeTransferTask(), FreeUseTask(),
+        TapTargetsTask(), ListScrollTask(), CardSwipeTask(), TargetGameTask(), PinEntryTask(), TextEntryTask(), FakeTransferTask(), FreeUseTask(),
     )
     private var taskIndex = 0
     private var trial = 0
@@ -63,6 +64,7 @@ class TaskActivity : AppCompatActivity(), TaskHost {
     private var finishing = false
 
     private lateinit var progress: ProgressBar
+    private lateinit var taskCounter: TextView
     private lateinit var header: TextView
     private lateinit var instruction: TextView
     private lateinit var container: FrameLayout
@@ -73,6 +75,10 @@ class TaskActivity : AppCompatActivity(), TaskHost {
         progress = ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal).apply {
             id = R.id.task_progress; contentDescription = "task_progress"; max = tasks.sumOf { it.trials }
         }
+        // §3: görev ilerleme sayacı ("mevcut görev/toplam görev"), üst sağda; toplam görev listesinden hesaplanır.
+        taskCounter = TextView(this).apply {
+            id = R.id.task_counter; contentDescription = "task_counter"; textSize = 13f
+        }
         header = label("", 13f).apply { id = R.id.task_header; contentDescription = "task_header" }
         instruction = TextView(this).apply {
             id = R.id.task_instruction; contentDescription = "task_instruction"; textSize = 18f; setPadding(0, dp(4), 0, dp(8))
@@ -80,10 +86,18 @@ class TaskActivity : AppCompatActivity(), TaskHost {
         container = FrameLayout(this).apply { id = R.id.task_container }
         val skip = button(R.id.task_skip, "task_skip", "Atla") { skipTask() }
 
+        val topRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            addView(progress, LinearLayout.LayoutParams(0, WRAP_CONTENT, 1f))
+            addView(taskCounter, LinearLayout.LayoutParams(WRAP_CONTENT, WRAP_CONTENT).apply {
+                marginStart = dp(8); gravity = android.view.Gravity.CENTER_VERTICAL
+            })
+        }
+
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(12), dp(8), dp(12), dp(8))
-            addView(progress, MATCH_PARENT, WRAP_CONTENT)
+            addView(topRow, MATCH_PARENT, WRAP_CONTENT)
             addView(header, MATCH_PARENT, WRAP_CONTENT)
             addView(instruction, MATCH_PARENT, WRAP_CONTENT)
             addView(container, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
@@ -112,6 +126,7 @@ class TaskActivity : AppCompatActivity(), TaskHost {
         val t = tasks.getOrNull(i) ?: return finishAll()
         t.host = this
         trial = 0
+        taskCounter.text = "${i + 1}/${tasks.size}"
         Marks.screen(t.name)
         nextTrial()
     }

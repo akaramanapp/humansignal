@@ -29,7 +29,12 @@ android {
     kotlinOptions {
         jvmTarget = "17"
     }
-    testOptions { unitTests.isReturnDefaultValues = true }
+    testOptions {
+        unitTests.isReturnDefaultValues = true
+        // Test APK'sı minSdk (26) ile derlenirse Android 16 üstüne "eski sürüm için derlenmiş" uyarısı koyar;
+        // dokunma enjeksiyonu o pencereye düşüp reddedilir.
+        targetSdk = 35
+    }
 }
 
 // Çıktı adı: humansignal-sdk-<version>.aar

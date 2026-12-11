@@ -47,18 +47,35 @@ internal fun pinPad(
     return root
 }
 
-/** T4 PIN girişi: ekrandaki SAHTE 4–6 haneli PIN, SecureKeypadView ile; 10 deneme, her biri farklı PIN. */
+/**
+ * T4 PIN girişi: ekrandaki SAHTE 4–6 haneli PIN, SecureKeypadView ile; 10 deneme. Tek numaralı denemelerde
+ * (1,3,5,7,9) rastgele bir PIN, çift numaralı denemelerde (2,4,6,8,10) [FIXED_PINS] sırasındaki sabit PIN
+ * gösterilir. Rastgele PIN'ler hem sabit listeyle hem önceki rastgele denemelerle çakışmaz.
+ */
 class PinEntryTask : Task("t4", "pin_entry", "PIN girişi", 10) {
-    private val used = HashSet<String>()
+    private val usedRandom = HashSet<String>()
 
     override fun startTrial(trial: Int, container: FrameLayout) {
-        if (trial == 1) used.clear()
-        var pin: String
-        do { pin = Fake.pin(host.random) } while (!used.add(pin))
+        if (trial == 1) usedRandom.clear()
+        val pin: String
+        val source: String
+        if (trial % 2 == 0) {
+            pin = FIXED_PINS[trial / 2 - 1]
+            source = "fixed"
+        } else {
+            var p: String
+            do { p = Fake.pin(host.random) } while (p in FIXED_PINS || !usedRandom.add(p))
+            pin = p
+            source = "random"
+        }
         host.setInstruction("Gösterilen sahte PIN'i girip ✓'ye basın.")
         val v = pinPad(container, "pin", pin, R.id.task_t4_pin_display, "task_t4_pin_display", R.id.task_t4_keypad) { entered ->
-            host.trialEnded(if (entered == pin) "ok" else "wrong", mapOf("len" to pin.length.toString(), "entered_len" to entered.length.toString()))
+            host.trialEnded(if (entered == pin) "ok" else "wrong", mapOf("len" to pin.length.toString(), "entered_len" to entered.length.toString(), "source" to source))
         }
-        v.post { host.trialStarted(mapOf("len" to pin.length.toString())) }
+        v.post { host.trialStarted(mapOf("len" to pin.length.toString(), "source" to source)) }
+    }
+
+    private companion object {
+        val FIXED_PINS = listOf("739518", "181117", "387804", "1908", "159357")
     }
 }

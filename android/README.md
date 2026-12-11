@@ -17,7 +17,7 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home
 | Public API (§3.2) | `HumanSignal.kt`, `Models.kt` | ✅ |
 | Zaman tabanı (§3.3) | `internal/Clock.kt` | ✅ offset her 1 sn yenilenir, sensör saat tabanı doğrulanır |
 | SensorCollector (§3.4) | `internal/SensorCollector.kt` | ✅ ayrı HandlerThread, `maxReportLatencyUs = 0` |
-| ChunkWriter (§3.8) | `internal/Chunk.kt`, `internal/SessionRecorder.kt` | ✅ 5 sn / 2 MB, gzip NDJSON, sütunlu sensör |
+| ChunkWriter (§3.8) | `internal/Chunk.kt`, `internal/SessionRecorder.kt` | ✅ 10 sn / 2 MB, gzip NDJSON, sütunlu sensör |
 | LocalStore (§3.9) | `internal/LocalStore.kt`, `internal/Crypto.kt` | ✅ AES-256-GCM (Keystore), `queue.json`, kota |
 | Yaşam döngüsü | `HumanSignal.kt` | ✅ foreground/background, screen_on/off, orientation/config; 10 dk → TIMEOUT |
 | Canlı Sensör ekranı (§4.2) | `research-app/.../LiveSensorActivity.kt` | ✅ |
@@ -29,7 +29,7 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home
 | Giriş Testi (geliştirici) | `research-app/.../InputTestActivity.kt` | ✅ |
 | **M3** `/v1/config` | `HumanSignal.kt` | ✅ 3 sn zaman aşımı → son bilinen → gömülü varsayılan |
 | **M3** Uploader (§3.10) | `internal/UploadEngine.kt`, `internal/UploadWorker.kt`, `internal/ApiClient.kt` | ✅ kayıt → sıralı PUT → complete; 30 sn–1 sa geri çekilme |
-| **M4** Ekran akışı (§4.1) | `research-app/.../LauncherActivity.kt` | ✅ Ayarlar → Rıza → Kurulum → T1–T7 → Özet |
+| **M4** Ekran akışı (§4.1) | `research-app/.../LauncherActivity.kt` | ✅ Ayarlar → Rıza → Kurulum → T1–T8 → Özet |
 | **M4** Rıza (§4.2) | `ConsentActivity.kt`, `assets/consent_tr.md` | ✅ yurt dışı aktarım için ayrı onay kutusu; metin **taslak** (hukuki onay gerekli) |
 | **M4** Görevler (§4.3) | `TaskActivity.kt`, `tasks/*.kt` | ✅ sabit sıra, `task_start`/`task_end` + `trial`, "Atla" → `skipped` |
 | **M4** Özet (§4.2) | `SummaryActivity.kt` | ✅ süre, parça, ortalama Hz, canlı yükleme durumu |
@@ -60,4 +60,4 @@ Canlı API'ye sözleşme testi: `HS_API_URL=http://localhost:8787 HS_API_KEY=dev
 
 ## Bot (M4 ilk sürüm)
 
-`python3 tools/bots/adb_bot.py [--first-run] [--tasks t1,t3] [--host real_device]` — Oturum Kurulumu'ndan (ya da Özet'ten) başlar, T1–T7'yi yürütür, yüklemenin bitmesini bekler. Şimdilik yalnızca `--mode naive`; `jitter`/`humanlike` M5'te.
+`python3 tools/bots/adb_bot.py [--first-run] [--tasks t1,t3] [--host real_device]` — Oturum Kurulumu'ndan (ya da Özet'ten) başlar, T1–T8'i yürütür, yüklemenin bitmesini bekler. `--mode naive|jitter|humanlike` (§9.2); `humanlike` yalnızca hedef gösterildikten sonra 250–600 ms tepki gecikmesi ekler ve dokunma noktasını hedef merkezi çevresinde 2B Gauss ile seçer.
