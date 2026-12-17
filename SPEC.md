@@ -474,7 +474,7 @@ Ayarlar (ilk açılış) → Rıza → Oturum Kurulumu → Görevler (sırayla) 
 2. **Rıza:** Rıza metni (sürüm numarasıyla). "Kabul ediyorum" → `HumanSignal.setConsent(true, "2026-11-v1")`. Metin, uygulamanın `assets/consent_tr.md` dosyasından gelir.
 3. **Oturum Kurulumu:**
    - **Etiket:** İnsan / Bot. Bot seçilirse araç listesi (§5) ve host (emülatör / gerçek cihaz).
-   - **Katılımcı kodu:** İnsan için zorunlu (`P` + 3 rakam). Uygulama bir sonraki numarayı önerir.
+   - **Katılımcı kodu:** İnsan için zorunlu (`P` + 3–5 rakam). Yeni katılımcı kodunu sunucu atomik olarak verir; mevcut katılımcı aynı kodu kullanır ve yeni oturumları önceki verilerine eklenir.
    - **Katılımcı bilgisi:** yalnızca ilk oturumda; el tercihi (sağ/sol/ikisi), yaş aralığı (başlangıçta "Seçiniz"; insan oturumu başlamadan önce seçim zorunlu — 18–24, 25–34, 35–44, 45–54, 55–64, 65+), cinsiyet (opsiyonel; "Belirtmek istemiyorum" varsayılan, "Kadın", "Erkek").
    - **Ortam:** telefonun konumu (elde, masada, tutucuda, kucakta), duruş (oturuyor, ayakta, yürüyor, uzanıyor), el kullanımı (tek sol, tek sağ, iki el).
 4. **Görevler:** §4.3'teki görevler sırayla gösterilir. Üstte ilerleme çubuğu ve görev talimatı yer alır.

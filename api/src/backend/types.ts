@@ -96,6 +96,7 @@ export interface Backend {
 
   getAppConfig(): Promise<{ config_version: number; config: Record<string, unknown> } | null>;
 
+  allocateParticipantCode(): Promise<string>;
   upsertDevice(d: DeviceInput): Promise<string>;
   /** Yoksa oluşturur; varsa consent_version'ı (ve verilmişse diğer alanları) günceller. */
   upsertParticipant(p: ParticipantInput): Promise<string>;

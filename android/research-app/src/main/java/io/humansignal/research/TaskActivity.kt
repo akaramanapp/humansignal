@@ -84,7 +84,6 @@ class TaskActivity : AppCompatActivity(), TaskHost {
             id = R.id.task_instruction; contentDescription = "task_instruction"; textSize = 18f; setPadding(0, dp(4), 0, dp(8))
         }
         container = FrameLayout(this).apply { id = R.id.task_container }
-        val skip = button(R.id.task_skip, "task_skip", "Atla") { skipTask() }
 
         val topRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -101,12 +100,11 @@ class TaskActivity : AppCompatActivity(), TaskHost {
             addView(header, MATCH_PARENT, WRAP_CONTENT)
             addView(instruction, MATCH_PARENT, WRAP_CONTENT)
             addView(container, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))
-            addView(skip, MATCH_PARENT, WRAP_CONTENT)
         })
 
         onBackPressedDispatcher.addCallback(this, object : OnBackPressedCallback(true) {
             override fun handleOnBackPressed() =
-                Toast.makeText(this@TaskActivity, "Görevi geçmek için \"Atla\"yı kullanın", Toast.LENGTH_SHORT).show()
+                Toast.makeText(this@TaskActivity, "Görev sırasında geri gidilemez", Toast.LENGTH_SHORT).show()
         })
 
         // Oturum başka bir yoldan kapanırsa (STOP broadcast, 10 dk zaman aşımı, rıza geri alma) özete geç.
@@ -157,17 +155,6 @@ class TaskActivity : AppCompatActivity(), TaskHost {
         progress.progress = tasks.take(taskIndex).sumOf { it.trials } + trial
         hideKeyboard()
         container.post { nextTrial() }
-    }
-
-    /** "Atla": görevin kalanı `result:"skipped"` olarak işaretlenir (§4.3). */
-    private fun skipTask() {
-        val t = tasks.getOrNull(taskIndex) ?: return
-        if (!trialOpen) Marks.taskStart(t.name, trial)
-        Marks.taskEnd(t.name, trial, "skipped", mapOf("remaining" to (t.trials - trial).toString()))
-        trialOpen = false
-        hideKeyboard()
-        progress.progress = tasks.take(taskIndex + 1).sumOf { it.trials }
-        container.post { startTask(taskIndex + 1) }
     }
 
     private fun finishAll() {

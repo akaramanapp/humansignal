@@ -55,6 +55,13 @@ export class SupabaseBackend implements Backend {
     return SupabaseBackend.check(r, 'app_config') as { config_version: number; config: Record<string, unknown> } | null;
   }
 
+  async allocateParticipantCode(): Promise<string> {
+    const r = await this.db.rpc('allocate_participant_code');
+    const code = SupabaseBackend.check(r, 'allocate participant code');
+    if (typeof code !== 'string') throw new Error('allocate participant code: invalid response');
+    return code;
+  }
+
   async upsertDevice(d: DeviceInput): Promise<string> {
     const r = await this.db
       .from('devices')

@@ -35,7 +35,6 @@
     <item name="task_header" type="id" />
     <item name="task_instruction" type="id" />
     <item name="task_progress" type="id" />
-    <item name="task_skip" type="id" />
     <item name="task_t1_target" type="id" />
     <item name="task_t2_list" type="id" />
     <item name="task_t3_card" type="id" />

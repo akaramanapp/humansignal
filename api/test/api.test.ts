@@ -69,6 +69,19 @@ describe('GET /v1/config', () => {
   });
 });
 
+describe('POST /v1/participants/code', () => {
+  it('allocates distinct codes for simultaneous requests', async () => {
+    const { app } = await setup();
+    const responses = await Promise.all(Array.from({ length: 2 }, () => app.inject({
+      method: 'POST', url: '/v1/participants/code', headers: { 'x-api-key': APP_KEY },
+    })));
+    const codes = responses.map((r) => r.json().code);
+
+    expect(responses.map((r) => r.statusCode)).toEqual([201, 201]);
+    expect(codes).toEqual(['P001', 'P002']);
+  });
+});
+
 describe('POST /v1/sessions', () => {
   it('creates a human session, device and participant', async () => {
     const { app, backend } = await setup();
@@ -105,6 +118,19 @@ describe('POST /v1/sessions', () => {
     await createSession(app, { participant: { code: 'P007' }, consent_version: '2026-12-v2' });
     expect(backend.participants.size).toBe(1);
     expect([...backend.participants.values()][0]).toMatchObject({ consent_version: '2026-12-v2', handedness: 'right' });
+  });
+
+  it('adds another session to an existing participant without deleting prior sessions', async () => {
+    const { app, backend } = await setup();
+    const firstId = await createSession(app);
+    const secondId = await createSession(app, {
+      install_id: 'b1e2c3d4-0000-4000-8000-000000000002',
+      participant: { code: 'P007' },
+    });
+
+    expect(backend.sessions.size).toBe(2);
+    expect(backend.sessions.get(firstId)?.participant_id).toBe(backend.sessions.get(secondId)?.participant_id);
+    expect(backend.participants.size).toBe(1);
   });
 
   it('accepts bot sessions without a participant', async () => {

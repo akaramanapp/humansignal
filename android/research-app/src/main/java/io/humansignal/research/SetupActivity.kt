@@ -6,7 +6,10 @@ import android.text.InputType
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
+import java.io.IOException
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import io.humansignal.sdk.ApiRequestException
 import androidx.lifecycle.lifecycleScope
 import io.humansignal.sdk.AgeRange
 import io.humansignal.sdk.BotHost
@@ -43,19 +46,19 @@ class SetupActivity : AppCompatActivity() {
         val host = spinner(R.id.setup_bot_host, "setup_bot_host", BotHost.entries.map { it.wire to it })
         botBox.apply { add(label("Bot aracı")); add(tool); add(label("Host")); add(host); visibility = View.GONE }
 
-        val code = input(R.id.setup_participant_code, "setup_participant_code", "P001", InputType.TYPE_CLASS_TEXT, prefs.suggestNextCode())
+        val code = input(R.id.setup_participant_code, "setup_participant_code", "", InputType.TYPE_CLASS_TEXT, "")
         val handed = radios(R.id.setup_handedness, "setup_handedness",
             listOf("Sağ" to Handedness.RIGHT, "Sol" to Handedness.LEFT, "İkisi" to Handedness.BOTH))
         val age = spinner(R.id.setup_age_range, "setup_age_range",
             listOf<Pair<String, AgeRange?>>("Seçiniz" to null, "18–24" to AgeRange.A18_24, "25–34" to AgeRange.A25_34,
-                "35–44" to AgeRange.A35_44, "45–54" to AgeRange.A45_54, "55–64" to AgeRange.A55_64, "65+" to AgeRange.A65_PLUS))
+                "35–44" to AgeRange.A35_44, "45–54" to AgeRange.A45_54,                 "55–64" to AgeRange.A55_64, "65+" to AgeRange.A65_PLUS), hideFirstInList = true)
         val gender = spinner(R.id.setup_gender, "setup_gender",
-            listOf<Pair<String, String?>>("Belirtmek istemiyorum" to null, "Kadın" to "female", "Erkek" to "male"))
+                            listOf<Pair<String, String?>>("Seçiniz" to null, "Kadın" to "female", "Erkek" to "male"), hideFirstInList = true)
         firstBox.apply {
             add(label("Katılımcı bilgisi (yalnızca ilk oturum)"))
             add(label("El tercihi", 13f)); add(handed)
             add(label("Yaş aralığı", 13f)); add(age)
-            add(label("Cinsiyet (opsiyonel)", 13f)); add(gender)
+            add(label("Cinsiyet", 13f)); add(gender)
         }
         val refreshFirst = { firstBox.visibility = if (code.text.toString().trim() in prefs.knownParticipants) View.GONE else View.VISIBLE }
         code.addTextChangedListener(object : android.text.TextWatcher {
@@ -95,6 +98,18 @@ class SetupActivity : AppCompatActivity() {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
         }))
+        lifecycleScope.launch {
+            try {
+                val nextCode = HumanSignal.allocateParticipantCode()
+                if (code.text.isNullOrBlank()) code.setText(nextCode)
+            } catch (e: IOException) {
+                popup("Bağlantı hatası", "Sunucuya ulaşılamadı: ${e.message}\n\nİnternet bağlantısını ve API adresini kontrol edin. Mevcut katılımcı kodunu elle girebilirsiniz.")
+            } catch (e: ApiRequestException) {
+                popup("Katılımcı kodu alınamadı", explain(e) + "\n\nMevcut katılımcı kodunu elle girebilirsiniz.")
+            } catch (e: IllegalStateException) {
+                popup("Katılımcı kodu alınamadı", (e.message ?: "Bilinmeyen hata") + "\n\nMevcut katılımcı kodunu elle girebilirsiniz.")
+            }
+        }
     }
 
     private fun start(
@@ -103,9 +118,10 @@ class SetupActivity : AppCompatActivity() {
     ) {
         if (kind == null) return toast("Etiket seçin")
         val isHuman = kind == Label.Kind.HUMAN
-        if (isHuman && !AppPrefs.CODE_RE.matches(code)) return toast("Katılımcı kodu P + 3 rakam olmalı (ör. P007)")
+        if (isHuman && !AppPrefs.CODE_RE.matches(code)) return toast("Katılımcı kodu P + 3–5 rakam olmalı (ör. P007)")
         if (isHuman && firstSession && handed == null) return toast("El tercihini seçin")
         if (isHuman && firstSession && age == null) return toast("Yaş aralığını seçin")
+        if (isHuman && firstSession && gender == null) return toast("Cinsiyeti seçin")
         // Bot oturumlarında ortam alanları boş bırakılabilir → "other"/"na".
         if (isHuman && (placement == null || posture == null || hands == null)) return toast("Ortam bilgilerini doldurun")
 
@@ -121,10 +137,31 @@ class SetupActivity : AppCompatActivity() {
                 if (isHuman) prefs.addParticipant(code)
                 startActivity(Intent(this@SetupActivity, TaskActivity::class.java))
                 finish()
+            } catch (e: ApiRequestException) {
+                popup("Oturum başlatılamadı", explain(e))
+            } catch (e: IOException) {
+                popup("Bağlantı hatası", "Sunucuya ulaşılamadı: ${e.message}\n\nBağlantınızı kontrol edip tekrar deneyin.")
             } catch (e: Exception) {
-                toast(e.message ?: e.javaClass.simpleName)
+                popup("Oturum başlatılamadı", e.message ?: e.javaClass.simpleName)
             }
         }
+    }
+
+    private fun explain(e: ApiRequestException): String {
+        val hint = when (e.httpCode) {
+            0 -> "Sunucudan yanıt alınamadı. API adresini ve ağ bağlantısını kontrol edin."
+            401, 403 -> "API anahtarı geçersiz veya yetkisiz. Yeni bir 'app' anahtarı üretip uygulamayı güncelleyin."
+            404 -> "İstenen uç nokta sunucuda yok. API sürümü eski olabilir; sunucuyu güncelleyin."
+            429 -> "Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin."
+            in 500..599 -> "Sunucu hatası. Veritabanı migration'ları (ör. 0005_participant_code_sequence) uygulanmamış olabilir; sunucu yöneticisine bildirin."
+            else -> "Beklenmeyen sunucu yanıtı."
+        }
+        return "$hint\n\nTeknik ayrıntı: HTTP ${e.httpCode}, ${e.errorCode ?: "bilinmiyor"}"
+    }
+
+    private fun popup(title: String, message: String) {
+        if (isFinishing) return
+        AlertDialog.Builder(this).setTitle(title).setMessage(message).setPositiveButton("Tamam", null).show()
     }
 
     private fun toast(m: String) = Toast.makeText(this, m, Toast.LENGTH_LONG).show()

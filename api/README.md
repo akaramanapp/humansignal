@@ -23,7 +23,7 @@ Not: 8080 bu makinede başka bir konteyner tarafından kullanılıyor; `.env` i�
 1. `.env.example` → `.env`: `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY` ve (yalnızca migration için) `SUPABASE_DB_URL` (Dashboard → Connect → Session pooler).
 2. Migration'lar: `npm run db:migrate` (uygulananlar `hs_schema_migrations`'ta; tekrar çalıştırmak güvenli).
    Bağlantı dizesi yoksa `supabase/setup_all.sql` SQL Editor'de bir kez çalıştırılır.
-   - `0001_init.sql` §7 birebir · `0002_storage_and_seed.sql` private `raw-chunks` bucket + `app_config` · `0003_grants.sql` yalnızca service_role erişimi
+   - `0001_init.sql` §7 birebir · `0002_storage_and_seed.sql` private `raw-chunks` bucket + `app_config` · `0003_grants.sql` yalnızca service_role erişimi · `0005_participant_code_sequence.sql` atomik katılımcı kodu üretimi
 3. Anahtar (DB'de yalnızca SHA-256): `npm run key:create -- --name research-app --role app --write-properties ../android/local.properties`
    (`--write-properties` anahtarı ekrana yazmaz; research-app derlemesi buradan okur.)
 4. Doğrulama: `npm run check:setup` · Bir oturumu okuyup parçaları doğrulamak: `npm run inspect -- [session_id]`
@@ -48,6 +48,7 @@ Not: 8080 bu makinede başka bir konteyner tarafından kullanılıyor; `.env` i�
 |---|---|---|
 | `GET /health` | — | DB erişilemezse 503 |
 | `GET /v1/config` | app | `app_config` satırı, yoksa gömülü varsayılan |
+| `POST /v1/participants/code` | app | Yeni katılımcı kodu ayırır; eşzamanlı isteklerde kodlar tektir |
 | `POST /v1/sessions` | app | `local_session_id` ile idempotent (201 / 200) |
 | `PUT /v1/sessions/:id/chunks/:seq` | app | ham gzip, `X-Chunk-*` başlıkları; duplicate 200, conflict 409 |
 | `POST /v1/sessions/:id/complete` | app | eksik `seq` listesi; eksikler gelince otomatik `complete` |

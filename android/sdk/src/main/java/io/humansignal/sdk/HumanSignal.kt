@@ -189,6 +189,23 @@ object HumanSignal {
         if (!given && active != null) scope.launch { stopSession(StopReason.CONSENT_REVOKED) }
     }
 
+    /** Sunucudan yeni katılımcı kodu alır; mevcut kodları yeniden kullanmak için çağrılmaz. */
+    suspend fun allocateParticipantCode(): String = withContext(Dispatchers.IO) {
+        requireInit()
+        val client = api ?: throw IllegalStateException("API is not configured")
+        val response = client.withTimeout(NET_TIMEOUT_AT_START_SEC).allocateParticipantCode()
+        if (!response.ok) {
+            throw ApiRequestException(
+                "participant code request failed (HTTP ${response.code}, ${response.errorCode ?: "unknown"})",
+                response.code, response.errorCode,
+            )
+        }
+        val code = response.json?.get("code") as? String
+            ?: throw IllegalStateException("participant code response is invalid")
+        if (!Regex("^P\\d{3,5}$").matches(code)) throw IllegalStateException("server returned an invalid participant code")
+        code
+    }
+
     /** Oturum açar, toplayıcıları başlatır. Rıza yoksa [IllegalStateException]. */
     suspend fun startSession(meta: SessionMeta): SessionInfo = withContext(Dispatchers.IO) {
         requireInit()

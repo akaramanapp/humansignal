@@ -21,6 +21,12 @@ export async function appRoutes(app: FastifyInstance, { backend, auth, maxChunkB
     return { ...row.config, config_version: row.config_version };
   });
 
+  // ---------------------------------------------------------------- POST /v1/participants/code
+  app.post('/participants/code', { preHandler: requireApp }, async (_req, reply) => {
+    const code = await backend.allocateParticipantCode();
+    return reply.status(201).send({ code });
+  });
+
   // ---------------------------------------------------------------- POST /v1/sessions
   app.post('/sessions', { preHandler: requireApp }, async (req, reply) => {
     const b = CreateSession.parse(req.body);

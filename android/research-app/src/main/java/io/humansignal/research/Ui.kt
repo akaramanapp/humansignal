@@ -9,6 +9,7 @@ import android.view.View
 import android.view.ViewGroup
 import android.view.ViewGroup.LayoutParams.MATCH_PARENT
 import android.view.ViewGroup.LayoutParams.WRAP_CONTENT
+import android.widget.AbsListView
 import android.widget.ArrayAdapter
 import android.widget.Button
 import android.widget.CheckBox
@@ -99,10 +100,18 @@ fun <T> Context.radios(id: Int, desc: String, options: List<Pair<String, T>>, on
 @Suppress("UNCHECKED_CAST")
 fun <T> RadioGroup.picked(): T? = findViewById<RadioButton>(checkedRadioButtonId)?.tag as T?
 
-fun <T> Context.spinner(id: Int, desc: String, options: List<Pair<String, T>>) = Spinner(this).apply {
+/** [hideFirstInList]: ilk öğe (ör. "Seçiniz") yalnızca başlangıçta görünür; açılan listede gizlenir. */
+fun <T> Context.spinner(id: Int, desc: String, options: List<Pair<String, T>>, hideFirstInList: Boolean = false) = Spinner(this).apply {
     this.id = id
     contentDescription = desc
-    adapter = ArrayAdapter(this@spinner, android.R.layout.simple_spinner_dropdown_item, options.map { it.first })
+    adapter = object : ArrayAdapter<String>(this@spinner, android.R.layout.simple_spinner_dropdown_item, options.map { it.first }) {
+        override fun getDropDownView(position: Int, convertView: View?, parent: ViewGroup): View {
+            if (hideFirstInList && position == 0) {
+                return View(context).apply { layoutParams = AbsListView.LayoutParams(MATCH_PARENT, 0); visibility = View.GONE }
+            }
+            return super.getDropDownView(position, null, parent)
+        }
+    }
     tag = options.map { it.second }
 }
 

@@ -23,6 +23,7 @@ export class MemoryBackend implements Backend {
   /** Testler için hata enjeksiyonu. */
   failNext: Partial<Record<'ping' | 'insertChunk' | 'putObject', Error>> = {};
   private clock = 0;
+  private nextParticipantCode = 1;
 
   private now() {
     // Sıralama testleri için kesin artan zaman damgası.
@@ -48,6 +49,16 @@ export class MemoryBackend implements Backend {
   }
 
   async getAppConfig() { return this.appConfig; }
+
+  async allocateParticipantCode() {
+    const highest = [...this.participants.values()]
+      .reduce((max, participant) => Math.max(max, Number(participant.code.slice(1))), 0);
+    this.nextParticipantCode = Math.max(this.nextParticipantCode, highest + 1);
+    if (this.nextParticipantCode > 99_999) throw new Error('participant code space exhausted');
+    const code = `P${String(this.nextParticipantCode).padStart(3, '0')}`;
+    this.nextParticipantCode++;
+    return code;
+  }
 
   async upsertDevice(d: DeviceInput) {
     const ex = this.devices.get(d.install_id);

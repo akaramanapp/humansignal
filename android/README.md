@@ -31,7 +31,7 @@ export JAVA_HOME=/Library/Java/JavaVirtualMachines/jdk-17.jdk/Contents/Home
 | **M3** Uploader (§3.10) | `internal/UploadEngine.kt`, `internal/UploadWorker.kt`, `internal/ApiClient.kt` | ✅ kayıt → sıralı PUT → complete; 30 sn–1 sa geri çekilme |
 | **M4** Ekran akışı (§4.1) | `research-app/.../LauncherActivity.kt` | ✅ Ayarlar → Rıza → Kurulum → T1–T8 → Özet |
 | **M4** Rıza (§4.2) | `ConsentActivity.kt`, `assets/consent_tr.md` | ✅ yurt dışı aktarım için ayrı onay kutusu; metin **taslak** (hukuki onay gerekli) |
-| **M4** Görevler (§4.3) | `TaskActivity.kt`, `tasks/*.kt` | ✅ sabit sıra, `task_start`/`task_end` + `trial`, "Atla" → `skipped` |
+| **M4** Görevler (§4.3) | `TaskActivity.kt`, `tasks/*.kt` | ✅ sabit sıra, `task_start`/`task_end` + `trial` |
 | **M4** Özet (§4.2) | `SummaryActivity.kt` | ✅ süre, parça, ortalama Hz, canlı yükleme durumu |
 | **M4** Bot modu (§4.4) | `src/debug/.../DebugStopReceiver.kt` | ✅ yalnızca debug: `adb shell am broadcast -a io.humansignal.research.STOP -p io.humansignal.research` |
 

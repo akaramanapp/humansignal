@@ -33,6 +33,9 @@ internal class ApiClient(
 
     fun getConfig(): ApiResponse = exec(req("/v1/config").get().build())
 
+    fun allocateParticipantCode(): ApiResponse =
+        exec(req("/v1/participants/code").post("{}".toRequestBody(JSON)).build())
+
     fun createSession(body: Map<String, Any?>): ApiResponse =
         exec(req("/v1/sessions").post(JsonWriter.encode(body).toRequestBody(JSON)).build())
 

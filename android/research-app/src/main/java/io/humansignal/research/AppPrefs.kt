@@ -4,7 +4,7 @@ import android.content.Context
 
 /**
  * Uygulama ayarları ve yerel katılımcı kayıtları. Gerçek isim **hiçbir yerde** tutulmaz (§2, §8): yalnızca
- * katılımcı kodları (P001…) — "ilk oturum mu?" ve "sıradaki kod" önerisi için.
+ * katılımcı kodları (P001…) — "ilk oturum mu?" kontrolü için.
  */
 class AppPrefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("research_app", Context.MODE_PRIVATE)
@@ -35,14 +35,8 @@ class AppPrefs(ctx: Context) {
 
     fun addParticipant(code: String) = p.edit().putStringSet("participants", knownParticipants + code).apply()
 
-    /** "Uygulama bir sonraki numarayı önerir" (§4.2). */
-    fun suggestNextCode(): String {
-        val max = knownParticipants.mapNotNull { it.removePrefix("P").toIntOrNull() }.maxOrNull() ?: 0
-        return "P" + (max + 1).toString().padStart(3, '0')
-    }
-
     companion object {
         const val CONSENT_VERSION = "2026-11-v1"
-        val CODE_RE = Regex("^P\\d{3}$")
+        val CODE_RE = Regex("^P\\d{3,5}$")
     }
 }
