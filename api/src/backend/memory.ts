@@ -68,6 +68,9 @@ export class MemoryBackend implements Backend {
   }
 
   async upsertParticipant(p: ParticipantInput) {
+    if (p.username !== undefined && (!/^[\p{L}\p{N}._-]{1,20}$/u.test(p.username) || p.username !== p.username.toLowerCase())) {
+      throw new Error('check constraint participants_username_check');
+    }
     if (!/^P\d{3,5}$/.test(p.code)) throw new Error('check constraint participants_code_check');
     const ex = [...this.participants.values()].find((x) => x.code === p.code);
     if (ex) {
@@ -75,16 +78,26 @@ export class MemoryBackend implements Backend {
       if (p.handedness != null) ex.handedness = p.handedness;
       if (p.age_range != null) ex.age_range = p.age_range;
       if (p.gender != null) ex.gender = p.gender;
+      if (p.username && !ex.username) ex.username = p.username;
       return ex.id;
     }
-    const row: ParticipantRow = { ...p, id: randomUUID(), consent_at: this.now(), created_at: this.now() };
+    const prior = p.username ? [...this.participants.values()].filter((x) => x.username === p.username).at(-1) : undefined;
+    const row: ParticipantRow = {
+      ...p,
+      handedness: p.handedness ?? prior?.handedness, age_range: p.age_range ?? prior?.age_range, gender: p.gender ?? prior?.gender,
+      id: randomUUID(), consent_at: this.now(), created_at: this.now(),
+    };
     this.participants.set(row.id, row);
     return row.id;
   }
 
   async findParticipantByCode(code: string) {
     const p = [...this.participants.values()].find((x) => x.code === code);
-    return p ? { id: p.id } : null;
+    return p ? { id: p.id, username: p.username ?? null } : null;
+  }
+
+  async usernameExists(username: string) {
+    return [...this.participants.values()].some((x) => x.username === username);
   }
 
   async findSessionByLocalId(localId: string) {

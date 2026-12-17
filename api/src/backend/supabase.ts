@@ -72,18 +72,33 @@ export class SupabaseBackend implements Backend {
   }
 
   async upsertParticipant(p: ParticipantInput): Promise<string> {
-    // Yalnızca verilen alanlar güncellenir (sonraki oturumlarda yalnızca `code` gelir).
-    const row: Record<string, unknown> = { code: p.code, consent_version: p.consent_version };
-    if (p.handedness != null) row.handedness = p.handedness;
-    if (p.age_range != null) row.age_range = p.age_range;
-    if (p.gender != null) row.gender = p.gender;
+    // Yalnızca verilen alanlar güncellenir (sonraki oturumlarda yalnızca kimlik gelir).
+    const fields: Record<string, unknown> = { consent_version: p.consent_version };
+    if (p.handedness != null) fields.handedness = p.handedness;
+    if (p.age_range != null) fields.age_range = p.age_range;
+    if (p.gender != null) fields.gender = p.gender;
+
+    const row: Record<string, unknown> = { code: p.code, ...fields };
+    if (p.username) {
+      row.username = p.username;
+      // Aynı kullanıcının önceki kaydındaki demografik bilgi, verilmeyen alanlar için devralınır.
+      const prev = await this.db.from('participants').select('handedness,age_range,gender')
+        .eq('username', p.username).order('created_at', { ascending: false }).limit(1).maybeSingle();
+      const prior = (SupabaseBackend.check(prev, 'participants') ?? {}) as Record<string, unknown>;
+      for (const k of ['handedness', 'age_range', 'gender']) if (row[k] == null && prior[k] != null) row[k] = prior[k];
+    }
     const r = await this.db.from('participants').upsert(row, { onConflict: 'code' }).select('id').single();
     return (SupabaseBackend.check(r, 'upsert participant') as { id: string }).id;
   }
 
   async findParticipantByCode(code: string) {
-    const r = await this.db.from('participants').select('id').eq('code', code).maybeSingle();
-    return SupabaseBackend.check(r, 'participants') as { id: string } | null;
+    const r = await this.db.from('participants').select('id,username').eq('code', code).maybeSingle();
+    return SupabaseBackend.check(r, 'participants') as { id: string; username: string | null } | null;
+  }
+
+  async usernameExists(username: string) {
+    const r = await this.db.from('participants').select('id').eq('username', username).limit(1);
+    return (SupabaseBackend.check(r, 'participants') as unknown[]).length > 0;
   }
 
   async findSessionByLocalId(localId: string) {

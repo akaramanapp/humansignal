@@ -48,7 +48,8 @@ Not: 8080 bu makinede başka bir konteyner tarafından kullanılıyor; `.env` i�
 |---|---|---|
 | `GET /health` | — | DB erişilemezse 503 |
 | `GET /v1/config` | app | `app_config` satırı, yoksa gömülü varsayılan |
-| `POST /v1/participants/code` | app | Yeni katılımcı kodu ayırır; eşzamanlı isteklerde kodlar tektir |
+| `POST /v1/participants/code` | app | Sıradaki katılımcı kodunu ayırır. Kod **oturuma özgüdür**: aynı kullanıcı her oturumda yeni kod alabilir |
+| `POST /v1/participants/lookup` | app | `{username}` → `{exists}`; kullanıcı ID'si küçük harfe çevrilir (1–20 karakter). Yoksa ilk oturumdur, demografik bilgi istenir |
 | `POST /v1/sessions` | app | `local_session_id` ile idempotent (201 / 200) |
 | `PUT /v1/sessions/:id/chunks/:seq` | app | ham gzip, `X-Chunk-*` başlıkları; duplicate 200, conflict 409 |
 | `POST /v1/sessions/:id/complete` | app | eksik `seq` listesi; eksikler gelince otomatik `complete` |

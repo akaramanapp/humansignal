@@ -3,8 +3,8 @@ package io.humansignal.research
 import android.content.Context
 
 /**
- * Uygulama ayarları ve yerel katılımcı kayıtları. Gerçek isim **hiçbir yerde** tutulmaz (§2, §8): yalnızca
- * katılımcı kodları (P001…) — "ilk oturum mu?" kontrolü için.
+ * Uygulama ayarları. Gerçek isim ve katılımcı kodu **yerelde tutulmaz** (§2, §8): kullanıcı ID'si her oturumdan önce
+ * girilir, kodu sunucu atar ve yalnızca sunucuda durur.
  */
 class AppPrefs(ctx: Context) {
     private val p = ctx.getSharedPreferences("research_app", Context.MODE_PRIVATE)
@@ -30,13 +30,9 @@ class AppPrefs(ctx: Context) {
         get() = p.getBoolean("settings_done", false)
         set(v) = p.edit().putBoolean("settings_done", v).apply()
 
-    /** Bu cihazda oturumu açılmış katılımcı kodları. */
-    val knownParticipants: Set<String> get() = p.getStringSet("participants", emptySet())!!
-
-    fun addParticipant(code: String) = p.edit().putStringSet("participants", knownParticipants + code).apply()
-
     companion object {
         const val CONSENT_VERSION = "2026-11-v1"
-        val CODE_RE = Regex("^P\\d{3,5}$")
+        const val USERNAME_MAX = 20
+        val USERNAME_RE = Regex("^[\\p{L}\\p{N}._-]{1,$USERNAME_MAX}$")
     }
 }

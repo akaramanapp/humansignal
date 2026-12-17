@@ -75,10 +75,61 @@ describe('POST /v1/participants/code', () => {
     const responses = await Promise.all(Array.from({ length: 2 }, () => app.inject({
       method: 'POST', url: '/v1/participants/code', headers: { 'x-api-key': APP_KEY },
     })));
-    const codes = responses.map((r) => r.json().code);
-
     expect(responses.map((r) => r.statusCode)).toEqual([201, 201]);
-    expect(codes).toEqual(['P001', 'P002']);
+    expect(responses.map((r) => r.json().code)).toEqual(['P001', 'P002']);
+  });
+});
+
+describe('POST /v1/participants/lookup', () => {
+  it('reports whether a username exists, ignoring case', async () => {
+    const { app } = await setup();
+    const lookup = async (username: string) => (await app.inject({
+      method: 'POST', url: '/v1/participants/lookup', headers: { 'x-api-key': APP_KEY }, payload: { username },
+    })).json();
+    expect(await lookup('Ayse')).toEqual({ exists: false });
+    await createSession(app, { participant: { username: 'AYSE', code: 'P001', handedness: 'right', age_range: '25-34' } });
+    expect(await lookup('ayse')).toEqual({ exists: true });
+    expect(await lookup('  AySe ')).toEqual({ exists: true });
+  });
+
+  it('rejects usernames longer than 20 characters', async () => {
+    const { app } = await setup();
+    const r = await app.inject({
+      method: 'POST', url: '/v1/participants/lookup', headers: { 'x-api-key': APP_KEY }, payload: { username: 'a'.repeat(21) },
+    });
+    expect(r.statusCode).toBe(400);
+  });
+});
+
+describe('participant username', () => {
+  it('gives the same username a separate participant record per code, copying demographics', async () => {
+    const { app, backend } = await setup();
+    await createSession(app, { participant: { username: 'Ayse', code: 'P001', handedness: 'left', age_range: '25-34' } });
+    await createSession(app, { install_id: 'b1e2c3d4-0000-4000-8000-000000000002', participant: { username: 'AYSE', code: 'P002' } });
+
+    expect([...backend.participants.values()].map((p) => [p.username, p.code, p.handedness]))
+      .toEqual([['ayse', 'P001', 'left'], ['ayse', 'P002', 'left']]);
+    expect(backend.sessions.size).toBe(2);
+  });
+
+  it('rejects a code that already belongs to another username', async () => {
+    const { app } = await setup();
+    await createSession(app, { participant: { username: 'ayse', code: 'P001', handedness: 'left' } });
+    const r = await app.inject({
+      method: 'POST', url: '/v1/sessions', headers: { 'x-api-key': APP_KEY },
+      payload: sessionBody({ participant: { username: 'mehmet', code: 'P001' } }),
+    });
+    expect(r.statusCode).toBe(409);
+    expect(r.json().error.code).toBe('CODE_TAKEN');
+  });
+
+  it.each([{ username: 'a'.repeat(21) }, { username: '   ' }, { username: 'bad name' }])('rejects %j', async (participant) => {
+    const { app } = await setup();
+    const r = await app.inject({
+      method: 'POST', url: '/v1/sessions', headers: { 'x-api-key': APP_KEY },
+      payload: sessionBody({ participant: { ...participant, code: 'P001' } }),
+    });
+    expect(r.statusCode).toBe(400);
   });
 });
 

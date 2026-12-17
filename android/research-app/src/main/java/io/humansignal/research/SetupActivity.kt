@@ -2,11 +2,13 @@ package io.humansignal.research
 
 import android.content.Intent
 import android.os.Bundle
+import android.text.InputFilter
 import android.text.InputType
 import android.view.View
 import android.widget.LinearLayout
 import android.widget.Toast
 import java.io.IOException
+import java.util.Locale
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import io.humansignal.sdk.ApiRequestException
@@ -28,6 +30,10 @@ import kotlinx.coroutines.launch
 /** Oturum Kurulumu (§4.2 madde 3): etiket, katılımcı, ilk oturum bilgisi, ortam. */
 class SetupActivity : AppCompatActivity() {
     private lateinit var prefs: AppPrefs
+    // Yalnızca bu ekranın ömrü boyunca bellekte durur; diske yazılmaz.
+    private var sessionCode: String? = null
+
+    private suspend fun obtainCode(): String = sessionCode ?: HumanSignal.allocateParticipantCode().also { sessionCode = it }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -46,7 +52,11 @@ class SetupActivity : AppCompatActivity() {
         val host = spinner(R.id.setup_bot_host, "setup_bot_host", BotHost.entries.map { it.wire to it })
         botBox.apply { add(label("Bot aracı")); add(tool); add(label("Host")); add(host); visibility = View.GONE }
 
-        val code = input(R.id.setup_participant_code, "setup_participant_code", "", InputType.TYPE_CLASS_TEXT, "")
+        val username = input(R.id.setup_participant_code, "setup_participant_code", "Kullanıcı ID", InputType.TYPE_CLASS_TEXT, "")
+        username.filters = arrayOf(
+            InputFilter { src, start, end, _, _, _ -> src.subSequence(start, end).toString().lowercase(Locale.ROOT) },
+            InputFilter.LengthFilter(AppPrefs.USERNAME_MAX),
+        )
         val handed = radios(R.id.setup_handedness, "setup_handedness",
             listOf("Sağ" to Handedness.RIGHT, "Sol" to Handedness.LEFT, "İkisi" to Handedness.BOTH))
         val age = spinner(R.id.setup_age_range, "setup_age_range",
@@ -55,19 +65,24 @@ class SetupActivity : AppCompatActivity() {
         val gender = spinner(R.id.setup_gender, "setup_gender",
                             listOf<Pair<String, String?>>("Seçiniz" to null, "Kadın" to "female", "Erkek" to "male"), hideFirstInList = true)
         firstBox.apply {
-            add(label("Katılımcı bilgisi (yalnızca ilk oturum)"))
+            add(label("Yeni kullanıcı: katılımcı bilgisi (yalnızca ilk oturum)"))
             add(label("El tercihi", 13f)); add(handed)
             add(label("Yaş aralığı", 13f)); add(age)
             add(label("Cinsiyet", 13f)); add(gender)
+            visibility = View.GONE
         }
-        val refreshFirst = { firstBox.visibility = if (code.text.toString().trim() in prefs.knownParticipants) View.GONE else View.VISIBLE }
-        code.addTextChangedListener(object : android.text.TextWatcher {
+        // Katılımcı kodu oturuma özgüdür: oturum başlayınca sunucudan alınır, Özet ekranında gösterilir.
+        val codeView = label("Katılımcı kodu: oturum başlayınca atanır", 15f)
+        codeView.contentDescription = "setup_participant_code_display"
+        username.addTextChangedListener(object : android.text.TextWatcher {
             override fun beforeTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) {}
-            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) = refreshFirst()
+            override fun onTextChanged(s: CharSequence?, a: Int, b: Int, c: Int) { firstBox.visibility = View.GONE }
             override fun afterTextChanged(s: android.text.Editable?) {}
         })
-        humanBox.apply { add(label("Katılımcı kodu (P + 3 rakam)")); add(code); add(firstBox); visibility = View.GONE }
-        refreshFirst()
+        humanBox.apply {
+            add(codeView)
+            add(label("Kullanıcı ID (en çok 20 karakter)")); add(username); add(firstBox); visibility = View.GONE
+        }
 
         val placement = radios(R.id.setup_placement, "setup_placement",
             listOf("Elde" to Placement.HAND, "Masada" to Placement.TABLE, "Tutucuda" to Placement.HOLDER, "Kucakta" to Placement.LAP))
@@ -84,9 +99,9 @@ class SetupActivity : AppCompatActivity() {
             add(label("Duruş")); add(posture)
             add(label("El kullanımı")); add(hands)
             add(button(R.id.setup_start, "setup_start", "Oturumu başlat") {
-                start(kind.picked(), tool.pickedValue(), host.pickedValue(), code.text.toString().trim(),
+                start(kind.picked(), tool.pickedValue(), host.pickedValue(), username.text.toString().trim().lowercase(Locale.ROOT),
                     handed.picked(), age.pickedValue(), gender.pickedValue(), placement.picked(), posture.picked(), hands.picked(),
-                    firstBox.visibility == View.VISIBLE)
+                    firstBox)
             })
             add(label("Geliştirici", 13f))
             add(row {
@@ -98,43 +113,39 @@ class SetupActivity : AppCompatActivity() {
                     0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             })
         }))
-        lifecycleScope.launch {
-            try {
-                val nextCode = HumanSignal.allocateParticipantCode()
-                if (code.text.isNullOrBlank()) code.setText(nextCode)
-            } catch (e: IOException) {
-                popup("Bağlantı hatası", "Sunucuya ulaşılamadı: ${e.message}\n\nİnternet bağlantısını ve API adresini kontrol edin. Mevcut katılımcı kodunu elle girebilirsiniz.")
-            } catch (e: ApiRequestException) {
-                popup("Katılımcı kodu alınamadı", explain(e) + "\n\nMevcut katılımcı kodunu elle girebilirsiniz.")
-            } catch (e: IllegalStateException) {
-                popup("Katılımcı kodu alınamadı", (e.message ?: "Bilinmeyen hata") + "\n\nMevcut katılımcı kodunu elle girebilirsiniz.")
-            }
-        }
     }
 
     private fun start(
-        kind: Label.Kind?, tool: BotTool, host: BotHost, code: String, handed: Handedness?, age: AgeRange?, gender: String?,
-        placement: Placement?, posture: Posture?, hands: Hands?, firstSession: Boolean,
+        kind: Label.Kind?, tool: BotTool, host: BotHost, username: String, handed: Handedness?, age: AgeRange?, gender: String?,
+        placement: Placement?, posture: Posture?, hands: Hands?, firstBox: View,
     ) {
         if (kind == null) return toast("Etiket seçin")
         val isHuman = kind == Label.Kind.HUMAN
-        if (isHuman && !AppPrefs.CODE_RE.matches(code)) return toast("Katılımcı kodu P + 3–5 rakam olmalı (ör. P007)")
-        if (isHuman && firstSession && handed == null) return toast("El tercihini seçin")
-        if (isHuman && firstSession && age == null) return toast("Yaş aralığını seçin")
-        if (isHuman && firstSession && gender == null) return toast("Cinsiyeti seçin")
+        if (isHuman && !AppPrefs.USERNAME_RE.matches(username)) return toast("Kullanıcı ID'si 1–20 karakter olmalı (harf, rakam, . _ -)")
         // Bot oturumlarında ortam alanları boş bırakılabilir → "other"/"na".
         if (isHuman && (placement == null || posture == null || hands == null)) return toast("Ortam bilgilerini doldurun")
 
-        val meta = SessionMeta(
-            participantCode = if (isHuman) code else null,
-            label = if (isHuman) Label(kind) else Label(kind, tool, host),
-            context = UsageContext(placement ?: Placement.OTHER, posture ?: Posture.NA, hands ?: Hands.NA),
-            participantInfo = if (isHuman && firstSession) ParticipantInfo(handed, age, gender) else null,
-        )
         lifecycleScope.launch {
             try {
+                // Kullanıcı ID'sinin kaydı yoksa ilk oturumdur: demografik bilgi istenir. Kod her oturumda yenidir.
+                val firstSession = isHuman && !HumanSignal.participantExists(username)
+                if (firstSession) {
+                    if (firstBox.visibility != View.VISIBLE) {
+                        firstBox.visibility = View.VISIBLE
+                        return@launch toast("Yeni kullanıcı: katılımcı bilgilerini doldurup tekrar başlatın")
+                    }
+                    if (handed == null) return@launch toast("El tercihini seçin")
+                    if (age == null) return@launch toast("Yaş aralığını seçin")
+                    if (gender == null) return@launch toast("Cinsiyeti seçin")
+                }
+                val meta = SessionMeta(
+                    participantUsername = if (isHuman) username else null,
+                    participantCode = if (isHuman) obtainCode() else null,
+                    label = if (isHuman) Label(kind) else Label(kind, tool, host),
+                    context = UsageContext(placement ?: Placement.OTHER, posture ?: Posture.NA, hands ?: Hands.NA),
+                    participantInfo = if (firstSession) ParticipantInfo(handed, age, gender) else null,
+                )
                 HumanSignal.startSession(meta)
-                if (isHuman) prefs.addParticipant(code)
                 startActivity(Intent(this@SetupActivity, TaskActivity::class.java))
                 finish()
             } catch (e: ApiRequestException) {
@@ -153,7 +164,7 @@ class SetupActivity : AppCompatActivity() {
             401, 403 -> "API anahtarı geçersiz veya yetkisiz. Yeni bir 'app' anahtarı üretip uygulamayı güncelleyin."
             404 -> "İstenen uç nokta sunucuda yok. API sürümü eski olabilir; sunucuyu güncelleyin."
             429 -> "Çok fazla istek gönderildi. Biraz bekleyip tekrar deneyin."
-            in 500..599 -> "Sunucu hatası. Veritabanı migration'ları (ör. 0005_participant_code_sequence) uygulanmamış olabilir; sunucu yöneticisine bildirin."
+            in 500..599 -> "Sunucu hatası. Veritabanı migration'ları (ör. 0006_participant_username) uygulanmamış olabilir; sunucu yöneticisine bildirin."
             else -> "Beklenmeyen sunucu yanıtı."
         }
         return "$hint\n\nTeknik ayrıntı: HTTP ${e.httpCode}, ${e.errorCode ?: "bilinmiyor"}"

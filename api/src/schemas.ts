@@ -15,12 +15,24 @@ export const SESSION_STATUS = ['open', 'incomplete', 'complete'] as const;
 
 export const PARTICIPANT_CODE = /^P\d{3,5}$/;
 
+export const USERNAME = /^[\p{L}\p{N}._-]{1,20}$/u;
+
+/** Büyük/küçük harf duyarsız: her zaman küçük harfe çevrilir. */
+export const Username = z
+  .string()
+  .transform((s) => s.normalize('NFC').trim().toLowerCase())
+  .pipe(z.string().regex(USERNAME, 'username must be 1-20 characters: letters, digits, ".", "_" or "-"'));
+
+export const LookupParticipant = z.object({ username: Username });
+
 export const CreateSession = z
   .object({
     local_session_id: z.string().min(8).max(64),
     install_id: z.string().min(8).max(64),
     participant: z
       .object({
+        username: Username.optional(),
+        // Oturuma özgü katılımcı kodu: `POST /v1/participants/code` ile sunucudan alınır.
         code: z.string().regex(PARTICIPANT_CODE, 'participant.code must match ^P\\d{3,5}$'),
         handedness: z.enum(HANDEDNESS).nullish(),
         age_range: z.enum(AGE_RANGE).nullish(),

@@ -14,6 +14,8 @@ export interface ApiKeyRow {
 }
 
 export interface ParticipantInput {
+  /** Kullanıcı ID'si (küçük harf). Aynı kullanıcının her oturumu kendi katılımcı kodunu (ve satırını) taşır. */
+  username?: string;
   code: string;
   handedness?: string | null;
   age_range?: string | null;
@@ -98,9 +100,14 @@ export interface Backend {
 
   allocateParticipantCode(): Promise<string>;
   upsertDevice(d: DeviceInput): Promise<string>;
-  /** Yoksa oluşturur; varsa consent_version'ı (ve verilmişse diğer alanları) günceller. */
+  /**
+   * Kod yoksa oluşturur; varsa consent_version'ı (ve verilmişse diğer alanları) günceller. Yeni satırda eksik
+   * demografik alanlar aynı kullanıcı ID'sinin önceki kaydından kopyalanır.
+   */
   upsertParticipant(p: ParticipantInput): Promise<string>;
-  findParticipantByCode(code: string): Promise<{ id: string } | null>;
+  findParticipantByCode(code: string): Promise<{ id: string; username: string | null } | null>;
+  /** Kullanıcı ID'sinin en az bir kaydı var mı? */
+  usernameExists(username: string): Promise<boolean>;
 
   findSessionByLocalId(localId: string): Promise<SessionRow | null>;
   /** `local_session_id` benzersizlik çakışmasında `null` döner (eşzamanlı tekrar). */

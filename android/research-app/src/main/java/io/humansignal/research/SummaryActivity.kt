@@ -35,6 +35,8 @@ class SummaryActivity : AppCompatActivity() {
             repeatOnLifecycle(Lifecycle.State.STARTED) {
                 combine(HumanSignal.lastSummary, HumanSignal.status, HumanSignal.uploadResults) { s, st, rs -> Triple(s, st, s?.let { rs[it.localSessionId] }) }.collect { (s, st, result) ->
                     body.text = if (s == null) "Özet yok." else buildString {
+                        s.participantUsername?.let { append("Kullanıcı ID     : ").append(it).append('\n') }
+                        s.participantCode?.let { append("Katılımcı kodu   : ").append(it).append('\n') }
                         append("Süre            : ").append(String.format(Locale.US, "%.0f sn (%.1f dk)", s.durationS, s.durationS / 60)).append('\n')
                         append("Parça           : ").append(s.totalChunks).append('\n')
                         append("Dokunma satırı  : ").append(s.touchEvents).append('\n')

@@ -106,6 +106,7 @@ class LiveSensorActivity : AppCompatActivity() {
                     // M1 geliştirici oturumu. M4'te Oturum Kurulumu ekranı gerçek etiketi soracak.
                     HumanSignal.startSession(
                         SessionMeta(
+                            participantUsername = null,
                             participantCode = null,
                             label = Label(Label.Kind.BOT, BotTool.OTHER, if (isEmulator()) BotHost.EMULATOR_ANDROID_STUDIO else BotHost.REAL_DEVICE),
                             context = UsageContext(Placement.OTHER, Posture.NA, Hands.NA),

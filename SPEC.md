@@ -95,7 +95,7 @@ humansignal/
 | **Oturum (session)** | Bir katılımcının (ya da bir botun) tek seferde yaptığı, baştan sona kaydedilen kullanım. 5–15 dakika. |
 | **Parça (chunk)** | Bir oturumun ~10 saniyelik veri dosyası. Sıra numarası (`seq`) 0'dan başlar, boşluksuz artar. |
 | **Akış (stream)** | Parça içindeki veri türü: `sensor`, `touch`, `key`, `text`, `marker`, `lifecycle`, `battery`. |
-| **Katılımcı kodu** | `P001` gibi takma ad. Gerçek isim sistemde **hiçbir yerde** tutulmaz. |
+| **Katılımcı kodu** | `P001` gibi takma ad; her oturum için sunucu yeni kod verir ve kod değiştirilemez. Aynı kullanıcının birden fazla kodu (kaydı) olabilir — bilinçli tercih. Katılımcı her oturumdan önce kendi **kullanıcı ID**'sini girer (küçük harfe çevrilir, en çok 20 karakter); kod cihazda saklanmaz. Gerçek isim sistemde **hiçbir yerde** tutulmaz. |
 | **install_id** | SDK'nın ilk açılışta ürettiği rastgele UUID. Cihazı tanımlar; donanım kimliği (IMEI, Android ID) **kullanılmaz**. |
 | **Monotonik zaman** | `SystemClock.elapsedRealtimeNanos()` tabanlı, oturum başına göre ns cinsinden süre. Tüm olaylar bu zamanla kaydedilir. |
 
@@ -162,7 +162,8 @@ data class HumanSignalConfig(
 enum class Mode { RESEARCH, PRODUCTION }
 
 data class SessionMeta(
-    val participantCode: String?,           // bot oturumlarında null olabilir
+    val participantUsername: String?,       // kullanıcı ID'si (küçük harf, ≤20); bot oturumlarında null
+    val participantCode: String?,           // oturuma özgü kod (sunucudan); bot oturumlarında null
     val label: Label,
     val context: UsageContext,
     val notes: String? = null,
@@ -474,7 +475,7 @@ Ayarlar (ilk açılış) → Rıza → Oturum Kurulumu → Görevler (sırayla) 
 2. **Rıza:** Rıza metni (sürüm numarasıyla). "Kabul ediyorum" → `HumanSignal.setConsent(true, "2026-11-v1")`. Metin, uygulamanın `assets/consent_tr.md` dosyasından gelir.
 3. **Oturum Kurulumu:**
    - **Etiket:** İnsan / Bot. Bot seçilirse araç listesi (§5) ve host (emülatör / gerçek cihaz).
-   - **Katılımcı kodu:** İnsan için zorunlu (`P` + 3–5 rakam). Yeni katılımcı kodunu sunucu atomik olarak verir; mevcut katılımcı aynı kodu kullanır ve yeni oturumları önceki verilerine eklenir.
+   - **Kullanıcı ID ve katılımcı kodu:** İnsan için zorunlu. Kullanıcı ID her oturumdan önce girilir (küçük harfe çevrilir, en çok 20 karakter); kayıtlı değilse ilk oturumdur ve demografik bilgi istenir. Katılımcı kodunu sunucu her oturum için atomik olarak verir ve ekranda salt okunur gösterilir; kod değiştirilemez, cihazda saklanmaz. Aynı kullanıcının birden fazla kodu olabilir (demografik bilgi önceki kayıttan devralınır).
    - **Katılımcı bilgisi:** yalnızca ilk oturumda; el tercihi (sağ/sol/ikisi), yaş aralığı (başlangıçta "Seçiniz"; insan oturumu başlamadan önce seçim zorunlu — 18–24, 25–34, 35–44, 45–54, 55–64, 65+), cinsiyet (opsiyonel; "Belirtmek istemiyorum" varsayılan, "Kadın", "Erkek").
    - **Ortam:** telefonun konumu (elde, masada, tutucuda, kucakta), duruş (oturuyor, ayakta, yürüyor, uzanıyor), el kullanımı (tek sol, tek sağ, iki el).
 4. **Görevler:** §4.3'teki görevler sırayla gösterilir. Üstte ilerleme çubuğu ve görev talimatı yer alır.

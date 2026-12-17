@@ -7,6 +7,7 @@ export type ErrorCode =
   | 'PARTICIPANT_NOT_FOUND'
   | 'NOT_FOUND'
   | 'CHUNK_CONFLICT'
+  | 'CODE_TAKEN'
   | 'SESSION_CLOSED'
   | 'PAYLOAD_TOO_LARGE'
   | 'RATE_LIMITED'

@@ -21,11 +21,12 @@ data class HumanSignalConfig(
 enum class Mode { RESEARCH, PRODUCTION }
 
 data class SessionMeta(
-    val participantCode: String?,           // bot oturumlarında null olabilir
+    val participantUsername: String?,       // kullanıcı ID'si (küçük harfe çevrilir); bot oturumlarında null
+    val participantCode: String?,           // bu oturuma özgü kod (allocateParticipantCode); bot oturumlarında null
     val label: Label,
     val context: UsageContext,
     val notes: String? = null,
-    /** Yalnızca katılımcının ilk oturumunda doldurulur (§4.2, §6.4); sonrakilerde `code` yeterli. */
+    /** Yalnızca katılımcının ilk oturumunda doldurulur (§4.2, §6.4); sonrakilerde kullanıcı ID'si yeterli. */
     val participantInfo: ParticipantInfo? = null,
 )
 
@@ -155,6 +156,8 @@ data class UploadResult(
 data class SessionSummary(
     val localSessionId: String,
     val serverSessionId: String?,
+    val participantCode: String? = null,
+    val participantUsername: String? = null,
     val stopReason: StopReason,
     val durationS: Double,
     val totalChunks: Int,

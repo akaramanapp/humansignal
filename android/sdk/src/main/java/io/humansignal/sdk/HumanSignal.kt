@@ -59,6 +59,7 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withContext
 import java.io.File
+import java.util.Locale
 import java.util.UUID
 import java.util.WeakHashMap
 
@@ -81,6 +82,8 @@ object HumanSignal {
     private const val MAX_CHUNK_UNCOMPRESSED = 2 * 1024 * 1024
     private const val CONFIG_VERSION_EMBEDDED = 1
     private const val NET_TIMEOUT_AT_START_SEC = 3L
+    private val USERNAME_RE = Regex("^[\\p{L}\\p{N}._-]{1,20}$")
+    private val CODE_RE = Regex("^P\\d{3,5}$")
     private const val UPLOAD_KICK_INTERVAL_MS = 30_000L
 
     private val _status = MutableStateFlow(CollectorStatus())
@@ -189,7 +192,7 @@ object HumanSignal {
         if (!given && active != null) scope.launch { stopSession(StopReason.CONSENT_REVOKED) }
     }
 
-    /** Sunucudan yeni katılımcı kodu alır; mevcut kodları yeniden kullanmak için çağrılmaz. */
+    /** Sıradaki oturum için sunucudan yeni katılımcı kodu alır. Kod oturuma özgüdür; yerelde saklanmaz. */
     suspend fun allocateParticipantCode(): String = withContext(Dispatchers.IO) {
         requireInit()
         val client = api ?: throw IllegalStateException("API is not configured")
@@ -202,14 +205,32 @@ object HumanSignal {
         }
         val code = response.json?.get("code") as? String
             ?: throw IllegalStateException("participant code response is invalid")
-        if (!Regex("^P\\d{3,5}$").matches(code)) throw IllegalStateException("server returned an invalid participant code")
+        if (!CODE_RE.matches(code)) throw IllegalStateException("server returned an invalid participant code")
         code
     }
 
+    /** Kullanıcı ID'sinin sunucuda daha önce kaydı var mı? Yoksa katılımcı ilk oturumunda demografik bilgi verir. */
+    suspend fun participantExists(username: String): Boolean = withContext(Dispatchers.IO) {
+        requireInit()
+        val client = api ?: throw IllegalStateException("API is not configured")
+        val response = client.withTimeout(NET_TIMEOUT_AT_START_SEC).lookupParticipant(normalizeUsername(username))
+        if (!response.ok) {
+            throw ApiRequestException(
+                "participant lookup failed (HTTP ${response.code}, ${response.errorCode ?: "unknown"})",
+                response.code, response.errorCode,
+            )
+        }
+        response.json?.get("exists") as? Boolean ?: throw IllegalStateException("participant lookup response is invalid")
+    }
+
+    /** Büyük/küçük harf duyarsız eşleşme için kullanıcı ID'sini küçük harfe çevirir. */
+    fun normalizeUsername(raw: String): String = raw.trim().lowercase(Locale.ROOT)
+
     /** Oturum açar, toplayıcıları başlatır. Rıza yoksa [IllegalStateException]. */
-    suspend fun startSession(meta: SessionMeta): SessionInfo = withContext(Dispatchers.IO) {
+    suspend fun startSession(requested: SessionMeta): SessionInfo = withContext(Dispatchers.IO) {
         requireInit()
         check(consentGiven()) { "consent not given" }
+        val meta = requested.copy(participantUsername = requested.participantUsername?.let(::normalizeUsername))
         validate(meta)
         sessionMutex.withLock {
             check(active == null) { "a session is already open" }
@@ -291,9 +312,14 @@ object HumanSignal {
                         "sensors_missing" to s.sensorsMissing,
                     )
                 }
+                val closedMeta = store!!.readSessionMeta(a.sid)
+                @Suppress("UNCHECKED_CAST")
+                val participant = closedMeta?.get("participant") as? Map<String, Any?>
                 _lastSummary.value = SessionSummary(
                     localSessionId = a.sid,
-                    serverSessionId = store!!.readSessionMeta(a.sid)?.get("server_session_id") as? String,
+                    serverSessionId = closedMeta?.get("server_session_id") as? String,
+                    participantCode = participant?.get("code") as? String,
+                    participantUsername = participant?.get("username") as? String,
                     stopReason = reason,
                     durationS = s.durationS,
                     totalChunks = s.totalChunks,
@@ -620,7 +646,10 @@ object HumanSignal {
         val l = meta.label
         when (l.kind) {
             Label.Kind.HUMAN -> {
-                require(meta.participantCode != null && Regex("^P\\d{3,5}$").matches(meta.participantCode)) {
+                require(meta.participantUsername != null && USERNAME_RE.matches(meta.participantUsername)) {
+                    "participantUsername (1..20 chars, lowercase letters/digits/._-) is required for human sessions"
+                }
+                require(meta.participantCode != null && CODE_RE.matches(meta.participantCode)) {
                     "participantCode (P + 3..5 digits) is required for human sessions"
                 }
                 require(l.botTool == null && l.botHost == null) { "botTool/botHost must be null for human sessions" }
@@ -639,7 +668,7 @@ object HumanSignal {
             "server_session_id" to null,
             "install_id" to installId(),
             "participant" to meta.participantCode?.let { code ->
-                linkedMapOf<String, Any?>("code" to code).apply {
+                linkedMapOf<String, Any?>("code" to code, "username" to meta.participantUsername).apply {
                     meta.participantInfo?.let { pi ->
                         put("handedness", pi.handedness?.wire); put("age_range", pi.ageRange?.wire); put("gender", pi.gender)
                     }

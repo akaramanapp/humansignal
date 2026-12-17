@@ -3,7 +3,7 @@ import type { Backend, SessionRow } from '../backend/types.js';
 import type { KeyAuth } from '../auth.js';
 import { DEFAULT_APP_CONFIG } from '../defaultConfig.js';
 import { ApiError, notFoundSession } from '../errors.js';
-import { ChunkHeaders, CompleteSession, CreateSession } from '../schemas.js';
+import { ChunkHeaders, CompleteSession, CreateSession, LookupParticipant } from '../schemas.js';
 import { chunkPath, isUuid, missingSeqs, sha256Hex } from '../util.js';
 
 interface Deps { backend: Backend; auth: KeyAuth; maxChunkBytes: number }
@@ -21,10 +21,19 @@ export async function appRoutes(app: FastifyInstance, { backend, auth, maxChunkB
     return { ...row.config, config_version: row.config_version };
   });
 
+  // ---------------------------------------------------------------- POST /v1/participants/lookup
   // ---------------------------------------------------------------- POST /v1/participants/code
+  // Sıradaki katılımcı kodunu ayırır. Kod oturuma özgüdür; aynı kullanıcı her oturumda yeni kod alabilir.
   app.post('/participants/code', { preHandler: requireApp }, async (_req, reply) => {
     const code = await backend.allocateParticipantCode();
     return reply.status(201).send({ code });
+  });
+
+  // ---------------------------------------------------------------- POST /v1/participants/lookup
+  // Kullanıcı ID'sinin daha önce kaydı var mı? Yoksa ilk oturumdur ve demografik bilgi istenir.
+  app.post('/participants/lookup', { preHandler: requireApp }, async (req) => {
+    const b = LookupParticipant.parse(req.body);
+    return { exists: await backend.usernameExists(b.username) };
   });
 
   // ---------------------------------------------------------------- POST /v1/sessions
@@ -48,7 +57,12 @@ export async function appRoutes(app: FastifyInstance, { backend, auth, maxChunkB
     // 2. Katılımcı (bot oturumlarında olmayabilir)
     let participantId: string | null = null;
     if (b.participant?.code) {
+      const owner = await backend.findParticipantByCode(b.participant.code);
+      if (owner && b.participant.username && owner.username && owner.username !== b.participant.username) {
+        throw new ApiError(409, 'CODE_TAKEN', 'participant code belongs to another username');
+      }
       participantId = await backend.upsertParticipant({
+        username: b.participant.username,
         code: b.participant.code,
         handedness: b.participant.handedness ?? null,
         age_range: b.participant.age_range ?? null,
